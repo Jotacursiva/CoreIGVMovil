@@ -1,126 +1,72 @@
-﻿Imports System.Data
-Imports System.Threading
+﻿Imports System.Threading
 Imports Microsoft.Data.SqlClient
 Imports CoreIGVMovil.Core
+
 Public MustInherit Class ServicioBase
-    Implements IDisposable
 
     Private ReadOnly _fabricaConexion As IFabricaConexion
-
-    Protected _conn As SqlConnection
-    Protected _transaccion As SqlTransaction
-
-    ' Variable para recordar en qué base de datos estamos conectados actualmente
-    Private _tipoBaseActual As TipoBaseDatos? = Nothing
 
     Public Sub New(fabricaConexion As IFabricaConexion)
         _fabricaConexion = fabricaConexion
     End Sub
 
-    Protected Async Function ComenzarProcesoTransaccion(Operacion As Func(Of Task(Of ResultadoSql)),
-                                                TipoBaseDatos As TipoBaseDatos,
-                                                Cts As CancellationToken) As Task(Of ResultadoSql)
+    ' =========================================================================
+    ' 1. PARA INSERTS, UPDATES Y DELETES (Usa Conexión + Transacción)
+    ' =========================================================================
+    Protected Async Function ComenzarProcesoTransaccion(
+        TipoBaseDatos As TipoBaseDatos,
+        Operacion As Func(Of SqlConnection, SqlTransaction, Task(Of ResultadoSql)),
+        Cts As CancellationToken) As Task(Of ResultadoSql)
 
-        Dim OcurrioError As Boolean = False
-        Dim MensajeError As String = String.Empty
-        Dim ResultadoOperacion As ResultadoSql = Nothing
+        Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
+            Await conn.OpenAsync(Cts).ConfigureAwait(False)
 
-        Try
-            Await IniciarTransaccion(TipoBaseDatos, Cts)
+            Using trans = CType(Await conn.BeginTransactionAsync(Cts).ConfigureAwait(False), SqlTransaction)
 
-            ResultadoOperacion = Await Operacion().ConfigureAwait(False)
+                Dim resultado As ResultadoSql = Nothing
+                Dim excepcionOcurrida As Exception = Nothing
 
-        Catch ex As Exception
+                ' 1. Ejecutamos la operación y atrapamos cualquier error en la variable
+                Try
+                    resultado = Await Operacion(conn, trans).ConfigureAwait(False)
+                Catch ex As Exception
+                    ' Guardamos la excepción sin usar Await aquí adentro
+                    excepcionOcurrida = ex
+                End Try
 
-            OcurrioError = True
-            MensajeError = ex.Message
-        End Try
-
-        If OcurrioError Then
-            Await CancelarTransaccion().ConfigureAwait(False)
-            Return ResultadoSql.Fallo($"Error transaccional en el proceso: {MensajeError}")
-        End If
-        If ResultadoOperacion IsNot Nothing AndAlso ResultadoOperacion.Exitoso Then
-            'Si todo salió perfecto, confirmamos a SQL y retornamos el éxito
-            Await ConfirmarTransaccion().ConfigureAwait(False)
-            Return ResultadoOperacion
-        Else
-            Await CancelarTransaccion().ConfigureAwait(False)
-            Return ResultadoOperacion
-        End If
-
-    End Function
-
-
-
-    Protected Async Function GarantizarConexionAbierta(tipoBase As TipoBaseDatos, Cts As CancellationToken) As Task
-        ' 1. Si la conexión ya está abierta Y es exactamente la misma base de datos que pedimos, no hacemos nada (máximo rendimiento).
-        If _conn IsNot Nothing AndAlso _conn.State = ConnectionState.Open AndAlso _tipoBaseActual = tipoBase Then
-            Return
-        End If
-
-        ' 2. Si llegamos aquí, es porque la conexión estaba cerrada, o necesitamos CAMBIAR de base de datos.
-        ' Por lo tanto, si hay una conexión vieja y abierta, la cerramos limpiamente.
-        If _conn IsNot Nothing AndAlso _conn.State = ConnectionState.Open Then
-            Await _conn.CloseAsync().ConfigureAwait(False)
-            Await _conn.DisposeAsync().ConfigureAwait(False)
-        End If
-
-        ' 3. Fabricamos la nueva conexión, actualizamos nuestro rastreador y abrimos.
-        _conn = _fabricaConexion.CrearConexion(tipoBase)
-        _tipoBaseActual = tipoBase
-
-        Await _conn.OpenAsync(Cts).ConfigureAwait(False)
-    End Function
-
-    Protected Async Function IniciarTransaccion(tipoBase As TipoBaseDatos, Cts As CancellationToken) As Task
-        Await GarantizarConexionAbierta(tipoBase, Cts)
-        _transaccion = Await _conn.BeginTransactionAsync(Cts).ConfigureAwait(False)
-    End Function
-
-    Protected Async Function ConfirmarTransaccion() As Task
-        If _transaccion IsNot Nothing Then
-            Await _transaccion.CommitAsync().ConfigureAwait(False)
-            Await _transaccion.DisposeAsync().ConfigureAwait(False)
-            _transaccion = Nothing
-        End If
-    End Function
-
-    Protected Async Function CancelarTransaccion() As Task
-        If _transaccion IsNot Nothing Then
-            Try
-                Await _transaccion.RollbackAsync().ConfigureAwait(False)
-            Catch ex As Exception
-                ' Falla silenciosa permitida en Rollback
-            End Try
-            Await _transaccion.DisposeAsync().ConfigureAwait(False)
-            _transaccion = Nothing
-        End If
-    End Function
-
-
-    Private disposedValue As Boolean
-    Protected Overridable Sub Dispose(disposing As Boolean)
-        If Not disposedValue Then
-            If disposing Then
-                ' Limpiamos la transacción
-                If _transaccion IsNot Nothing Then
-                    _transaccion.Dispose()
-                    _transaccion = Nothing
+                ' 2. Evaluamos los errores FUERA del Catch (donde Await sí es legal)
+                If excepcionOcurrida IsNot Nothing Then
+                    Await trans.RollbackAsync(Cts).ConfigureAwait(False)
+                    Return ResultadoSql.Fallo($"Error transaccional: {excepcionOcurrida.Message}")
                 End If
-                ' Limpiamos la conexión
-                If _conn IsNot Nothing Then
-                    _conn.Dispose()
-                    _conn = Nothing
-                End If
-            End If
-            disposedValue = True
-        End If
-    End Sub
 
-    Public Sub Dispose() Implements IDisposable.Dispose
-        Dispose(disposing:=True)
-        ' ESTA ES LA LÍNEA QUE VISUAL STUDIO TE ESTÁ PIDIENDO (CA1816)
-        GC.SuppressFinalize(Me)
-    End Sub
+                ' 3. Si no hubo excepciones, validamos el resultado de la lógica de negocio
+                If resultado IsNot Nothing AndAlso resultado.Exitoso Then
+                    Await trans.CommitAsync(Cts).ConfigureAwait(False)
+                    Return resultado
+                Else
+                    Await trans.RollbackAsync(Cts).ConfigureAwait(False)
+                    Return resultado
+                End If
+
+            End Using
+        End Using
+    End Function
+
+    ' =========================================================================
+    ' 2. PARA SELECTS (Búsquedas rápidas sin bloquear las tablas)
+    ' =========================================================================
+    Protected Async Function ComenzarProcesoConsulta(Of T)(
+        TipoBaseDatos As TipoBaseDatos,
+        Operacion As Func(Of SqlConnection, Task(Of T)),
+        Cts As CancellationToken) As Task(Of T)
+
+        Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
+            Await conn.OpenAsync(Cts).ConfigureAwait(False)
+
+            ' Le prestamos la conexión limpia a tu método para que lea los datos
+            Return Await Operacion(conn).ConfigureAwait(False)
+        End Using
+    End Function
+
 End Class

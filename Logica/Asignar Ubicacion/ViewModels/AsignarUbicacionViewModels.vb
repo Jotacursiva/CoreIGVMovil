@@ -8,6 +8,7 @@ Imports System.Text.RegularExpressions
 Imports Microsoft.Extensions.DependencyInjection
 Imports Microsoft.Maui.Devices
 Imports Microsoft.Maui.Controls.PlatformConfiguration
+Imports Microsoft.Maui.ApplicationModel
 
 Namespace Logica
 
@@ -125,7 +126,7 @@ Namespace Logica
         Private ReadOnly _dilogService As IdialogService
         Private ReadOnly _mensajeria As IMessenger
         Private ReadOnly _lectorQr As IInvocadorLectorQr
-        Private ReadOnly _navegacion As IServicionavegacion
+        Private ReadOnly _navegacion As IServicioNavegacion
 
         Public ReadOnly Property ComandoBuscarDepsosito As RelayCommand
         Public ReadOnly Property ComandoBuscarCodigo As RelayCommand
@@ -347,7 +348,7 @@ Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
 
         Private Async Sub EjecutarComandoValidarUbicacion()
             If String.IsNullOrWhiteSpace(Ubicacion) Then Return
-            Dim formatoCorrecto As Boolean = Regex.IsMatch(Ubicacion, "^[A-Za-z]\d-[A-Za-z]\d-[A-Za-z]\d+")
+            Dim formatoCorrecto As Boolean = Regex.IsMatch(Ubicacion, "^[A-Za-z]\d+-[A-Za-z]\d+-[A-Za-z]\d+$")
             If formatoCorrecto Then
                 HabilitarProducto()
             Else
@@ -383,18 +384,22 @@ Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
 
 
         Private Sub ResetearValores()
-            'Reiniciamos todos los componentes
-            ListaDatosProducto.Clear()
-            CodigoDeposito = String.Empty
-            CodigoProducto = String.Empty
-            DescripcionDeposito = String.Empty
-            Ubicacion = String.Empty
-            HabilitarCodigoDeposito = True
-            HabilitarCodigoUbicacion = False
-            HabilitarCodigoProducto = False
+            'Reiniciamos todos los
+            '
+            MainThread.BeginInvokeOnMainThread(
+                Sub()
+                    ListaDatosProducto.Clear()
+                    CodigoDeposito = String.Empty
+                    CodigoProducto = String.Empty
+                    DescripcionDeposito = String.Empty
+                    Ubicacion = String.Empty
+                    HabilitarCodigoDeposito = True
+                    HabilitarCodigoUbicacion = False
+                    HabilitarCodigoProducto = False
 
 
-            _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbDeposito))
+                    _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbDeposito))
+                End Sub)
         End Sub
 
         Private Async Sub Eliminarproducto(ProductoAQuitar As ListaProducto)
