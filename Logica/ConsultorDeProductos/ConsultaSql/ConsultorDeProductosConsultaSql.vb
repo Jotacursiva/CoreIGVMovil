@@ -8,6 +8,7 @@ Imports System.Data
 
 Public Class ConsultorDeProductosConsultaSql
     Inherits ConsultaSqlBase
+    Implements IConsultorDeProductosConsultaSql
 
     ''' <summary>
     ''' Busca el producto en la base de datos y entrega todo lo que se necesita para que se pueda trabajar.
@@ -20,7 +21,7 @@ Public Class ConsultorDeProductosConsultaSql
     Public Function ConsultaBuscarCodigo(Conn As SqlConnection,
                                               Transaccion As SqlTransaction,
                                               Datos As DatosBusquedaProducto,
-                                              Cts As CancellationToken) As Task(Of ResultadoSql(Of IEnumerable(Of ResultadoBusquedaProducto)))
+                                              Cts As CancellationToken) As Task(Of ResultadoSql(Of IEnumerable(Of ResultadoBusquedaProducto))) Implements IConsultorDeProductosConsultaSql.ConsultaBuscarCodigo
 
 
 

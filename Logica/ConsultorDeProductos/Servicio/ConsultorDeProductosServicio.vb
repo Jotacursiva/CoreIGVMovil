@@ -1,0 +1,26 @@
+﻿Imports CoreIGVMovil.Core
+Imports CoreIGVMovil.ConsultorDeProductosModels
+Imports System.Threading
+
+Public Class ConsultorDeProductosServicio
+    Inherits ServicioBase
+    Implements IConsultorDeProductosServicio
+
+    Private ReadOnly _consultaSql As IConsultorDeProductosConsultaSql
+    Public Sub New(FabricaConexion As IFabricaConexion, ConsultaSql As IConsultorDeProductosConsultaSql)
+        MyBase.New(FabricaConexion)
+        _consultaSql = ConsultaSql
+    End Sub
+
+    Public Async Function ServicioConsultaBuscarCodigo(Datos As DatosBusquedaProducto, Cts As CancellationToken) As Task(Of ResultadoSql(Of IEnumerable(Of ResultadoBusquedaProducto))) Implements IConsultorDeProductosServicio.ServicioConsultaBuscarCodigo
+        Return Await ComenzarProcesoConsulta(TipoBaseDatos.Principal,
+                                             Async Function(Conexion)
+                                                 Return Await _consultaSql.ConsultaBuscarCodigo(Conexion, Nothing, Datos, Cts)
+                                             End Function,
+                                             Cts)
+    End Function
+
+
+
+
+End Class

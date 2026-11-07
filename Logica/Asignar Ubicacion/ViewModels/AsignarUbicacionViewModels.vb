@@ -506,7 +506,8 @@ Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
                 Await _dilogService.MostrarErrorAsync(ResultadoCodigo.MensajeError, "Error")
                 Return ResultadoCodigo
             End If
-            'Si sale bien, solo se retorna
+            'Si sale bien, se retorna con el codigo que es|
+            CodigoProducto = ResultadoCodigo.Datos.Codigo
             Return ResultadoCodigo
 
         End Function
