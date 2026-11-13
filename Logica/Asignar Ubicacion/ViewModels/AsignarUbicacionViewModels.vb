@@ -15,7 +15,6 @@ Namespace Logica
 
     Public Class AsignarUbicacionViewModels
         Inherits VMBASE
-        Private Const ReglaQR As String = "(IGVQR$#)"
 
 
         Private _listaDatosProducto As ObservableCollection(Of ListaProducto)

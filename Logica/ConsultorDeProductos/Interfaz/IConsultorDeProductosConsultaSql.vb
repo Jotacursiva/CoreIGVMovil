@@ -8,4 +8,8 @@ Public Interface IConsultorDeProductosConsultaSql
                                               Transaccion As SqlTransaction,
                                               Datos As DatosBusquedaProducto,
                                               Cts As CancellationToken) As Task(Of ResultadoSql(Of IEnumerable(Of ResultadoBusquedaProducto)))
+    Function ConsultaInsertarActualizarUbicacion(Conn As SqlConnection,
+                                                        Transaccion As SqlTransaction,
+                                                        Datos As DatosActualizarUbicacion,
+                                                        Cts As CancellationToken) As Task(Of ResultadoSql)
 End Interface

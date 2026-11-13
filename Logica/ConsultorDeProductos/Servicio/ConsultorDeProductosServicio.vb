@@ -20,6 +20,18 @@ Public Class ConsultorDeProductosServicio
                                              Cts)
     End Function
 
+    Public Async Function ServicioInsertarActualizarUbicacion(Datos As DatosActualizarUbicacion, Cts As CancellationToken) As Task(Of ResultadoSql) Implements IConsultorDeProductosServicio.ServicioInsertarActualizarUbicacion
+        Return Await ComenzarProcesoTransaccion(TipoBaseDatos.Principal, Async Function(Conexion, Transaccion)
+                                                                             Return Await _consultaSql.ConsultaInsertarActualizarUbicacion(Conexion, Transaccion, Datos, Cts)
+                                                                         End Function,
+                                                Cts)
+
+
+
+
+
+    End Function
+
 
 
 

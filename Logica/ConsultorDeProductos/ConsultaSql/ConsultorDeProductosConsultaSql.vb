@@ -41,6 +41,23 @@ Public Class ConsultorDeProductosConsultaSql
 
     End Function
 
+    Public Function ConsultaInsertarActualizarUbicacion(Conn As SqlConnection,
+                                                        Transaccion As SqlTransaction,
+                                                        Datos As DatosActualizarUbicacion,
+                                                        Cts As CancellationToken) As Task(Of ResultadoSql) Implements IConsultorDeProductosConsultaSql.ConsultaInsertarActualizarUbicacion
+        Return EjecutarConsultaAsync(Async Function()
+                                         Dim Consulta As String = "dbo.ConsultaInsertarActualizarUbicacion"
+                                         Dim Comando = New CommandDefinition(Consulta, Datos, Transaccion, commandType:=CommandType.StoredProcedure, cancellationToken:=Cts)
+                                         Dim resultado = Await Conn.ExecuteAsync(Comando).ConfigureAwait(False)
+                                         'si no existe actualizacion, entonces se notifica
+                                         If resultado <= 0 Then
+                                             Return ResultadoSql.Fallo("No se actualizo los valores en la base de datos")
+                                         Else
+                                             Return ResultadoSql.Exito
+                                         End If
+                                     End Function)
+    End Function
+
 
 
 
