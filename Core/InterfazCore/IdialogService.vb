@@ -10,5 +10,9 @@ Namespace Core
         Function ConfirmarAsync(Mensaje As String, Encabezado As String) As Task(Of Boolean)
 
         Sub MostrarProgreso(Mensaje As String)
+
+
+        Function MostrarOpciones(Titulo As String, Cancelar As String, ParamArray Opciones As String()) As Task(Of String)
+
     End Interface
 End Namespace

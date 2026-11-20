@@ -15,6 +15,7 @@ Namespace Core
         Private ReadOnly _conexionPrincipal As IOptionsMonitor(Of DatosConexionPrincipalOpciones)
         Private ReadOnly _conexionStellar As IOptionsMonitor(Of DatosConexionStellarOpciones)
 
+
         Public Sub New(ConexionLocal As IOptionsMonitor(Of DatosConexionLocalOpciones),
                        ConexionPrincipal As IOptionsMonitor(Of DatosConexionPrincipalOpciones),
                        ConexionStellar As IOptionsMonitor(Of DatosConexionStellarOpciones),
@@ -34,7 +35,9 @@ Namespace Core
                     .UserID = ConfiLocal.Usuario,
                     .Password = _encriptarSql.DesencriptarTexto(ConfiLocal.Contraseña),
                     .TrustServerCertificate = True,
-                    .CommandTimeout = 5
+                    .CommandTimeout = 5, .Encrypt = False,
+                    .Pooling = False,
+                    .PacketSize = 4096
                 }
                 Return SqlBuilder.ConnectionString
             End Get
@@ -49,8 +52,11 @@ Namespace Core
                     .UserID = ConfiPrincipal.Usuario,
                     .Password = _encriptarSql.DesencriptarTexto(ConfiPrincipal.Contraseña),
                     .TrustServerCertificate = True,
-                    .CommandTimeout = 5
-                }
+                    .CommandTimeout = 5,
+                    .Encrypt = False,
+                    .Pooling = False,
+                    .PacketSize = 4096
+                    }
                 Return sqlbuilderPrincipal.ConnectionString
             End Get
         End Property
@@ -64,7 +70,9 @@ Namespace Core
                     .UserID = ConfiStellar.Usuario,
                     .Password = _encriptarSql.DesencriptarTexto(ConfiStellar.Contraseña),
                     .TrustServerCertificate = True,
-                    .CommandTimeout = 5
+                    .CommandTimeout = 5, .Encrypt = False,
+                    .Pooling = False,
+                    .PacketSize = 4096
                 }
                 Return sqlbuilderStellar.ConnectionString
             End Get

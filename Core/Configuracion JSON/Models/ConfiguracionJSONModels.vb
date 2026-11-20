@@ -18,6 +18,12 @@
             Public Property Usuario As String
             Public Property Contraseña As String
         End Class
+        Public Class DatosConexionCanasto
+            Public Property Servidor As String
+            Public Property BaseDatos As String
+            Public Property Usuario As String
+            Public Property Contraseña As String
+        End Class
 
         Public Class DatosEmpresaOpciones
             Public Property Empresa As String
