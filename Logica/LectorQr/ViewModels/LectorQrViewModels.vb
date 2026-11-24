@@ -67,8 +67,7 @@ Namespace Logica
                 ' Ignorar si el dispositivo no tiene vibrador o permiso
             End Try
             MainThread.BeginInvokeOnMainThread(Async Sub()
-                                                   ' 1. Esperamos 180ms para que la Vista apague CameraEnabled = false sin chocar con Android
-                                                   Await Task.Delay(180)
+
 
                                                    ' 2. Enviamos el código válido a tu Action
                                                    _accion?.Invoke(CodigoLeido)
@@ -95,7 +94,6 @@ Namespace Logica
             MainThread.BeginInvokeOnMainThread(Async Sub()
                                                    _accion?.Invoke(String.Empty)
 
-                                                   Await Task.Delay(100)
 
                                                    If Application.Current?.MainPage?.Navigation?.ModalStack?.Count > 0 Then
                                                        Await Application.Current.MainPage.Navigation.PopModalAsync()

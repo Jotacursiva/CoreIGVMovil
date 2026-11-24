@@ -14,5 +14,6 @@ Namespace Core
 
         Function MostrarOpciones(Titulo As String, Cancelar As String, ParamArray Opciones As String()) As Task(Of String)
 
+
     End Interface
 End Namespace

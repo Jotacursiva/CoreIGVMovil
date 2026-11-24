@@ -5,6 +5,7 @@ Namespace Core
         Local
         Principal
         Stellar
+        Canasto
     End Enum
     Public Class FabricaConexiones
         Implements IFabricaConexion
@@ -22,6 +23,8 @@ Namespace Core
                     Return New SqlConnection(_cadenaConexion.CadenaConexionPrincipal)
                 Case TipoBaseDatos.Stellar
                     Return New SqlConnection(_cadenaConexion.CadenaConexionStellar)
+                Case TipoBaseDatos.Canasto
+                    Return New SqlConnection(_cadenaConexion.CadenaConexionCanasto)
                 Case Else
                     Throw New ArgumentException("El tipo de base de datos solicitado no existe.")
             End Select

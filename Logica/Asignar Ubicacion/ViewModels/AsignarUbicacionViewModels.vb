@@ -1,21 +1,19 @@
 ﻿Imports System.Collections.ObjectModel
+Imports System.Globalization
+Imports System.Text.RegularExpressions
 Imports System.Threading
-Imports CoreIGVMovil.Logica
 Imports CoreIGVMovil.AsignarUbicacionModels
 Imports CoreIGVMovil.Core
 Imports CoreIGVMovil.Core.RelayCommand
-Imports System.Text.RegularExpressions
-Imports Microsoft.Extensions.DependencyInjection
-Imports Microsoft.Maui.Devices
-Imports Microsoft.Maui.Controls.PlatformConfiguration
 Imports Microsoft.Maui.ApplicationModel
+Imports Microsoft.Maui.Controls
 
 Namespace Logica
-
 
     Public Class AsignarUbicacionViewModels
         Inherits VMBASE
 
+#Region "Propiedades Enlazadas"
 
         Private _listaDatosProducto As ObservableCollection(Of ListaProducto)
         Public Property ListaDatosProducto As ObservableCollection(Of ListaProducto)
@@ -24,11 +22,10 @@ Namespace Logica
             End Get
             Set(value As ObservableCollection(Of ListaProducto))
                 SetProperty(_listaDatosProducto, value, NameOf(ListaDatosProducto))
-                If ComandoGuardarUbicacion IsNot Nothing Then
-                    ComandoGuardarUbicacion.NotificarCambios()
-                End If
+                ComandoGuardarUbicacion?.NotificarCambios()
             End Set
         End Property
+
         Private _codigoDeposito As String
         Public Property CodigoDeposito As String
             Get
@@ -36,11 +33,10 @@ Namespace Logica
             End Get
             Set(value As String)
                 SetProperty(_codigoDeposito, value, NameOf(CodigoDeposito))
-                If ComandoBuscarDepsosito IsNot Nothing Then
-                    ComandoBuscarDepsosito.NotificarCambios()
-                End If
+                ComandoBuscarDepsosito?.NotificarCambios()
             End Set
         End Property
+
         Private _descripcionDeposito As String = String.Empty
         Public Property DescripcionDeposito As String
             Get
@@ -50,6 +46,19 @@ Namespace Logica
                 SetProperty(_descripcionDeposito, value, NameOf(DescripcionDeposito))
             End Set
         End Property
+
+        Private _idInventarioActivo As Integer = 0
+        Public Property IdInventarioActivo As Integer
+            Get
+                Return _idInventarioActivo
+            End Get
+            Set(value As Integer)
+                SetProperty(_idInventarioActivo, value, NameOf(IdInventarioActivo))
+                ComandoValidarUbicacion?.NotificarCambios()
+                ComandoBuscarCodigo?.NotificarCambios()
+            End Set
+        End Property
+
         Private _codigoProducto As String
         Public Property CodigoProducto As String
             Get
@@ -57,11 +66,10 @@ Namespace Logica
             End Get
             Set(value As String)
                 SetProperty(_codigoProducto, value, NameOf(CodigoProducto))
-                If ComandoBuscarCodigo IsNot Nothing Then
-                    ComandoBuscarCodigo.NotificarCambios()
-                End If
+                ComandoBuscarCodigo?.NotificarCambios()
             End Set
         End Property
+
         Private _ubicacion As String
         Public Property Ubicacion As String
             Get
@@ -69,9 +77,10 @@ Namespace Logica
             End Get
             Set(value As String)
                 SetProperty(_ubicacion, value, NameOf(Ubicacion))
-                If ComandoBuscarCodigo IsNot Nothing Then ComandoBuscarCodigo.NotificarCambios()
+                ComandoBuscarCodigo?.NotificarCambios()
             End Set
         End Property
+
         Private _tecladoNumerico As Boolean = True
         Public Property TecladoNumerico As Boolean
             Get
@@ -81,6 +90,7 @@ Namespace Logica
                 SetProperty(_tecladoNumerico, value, NameOf(TecladoNumerico))
             End Set
         End Property
+
         Private _habilitarCodigoDeposito As Boolean = True
         Public Property HabilitarCodigoDeposito As Boolean
             Get
@@ -88,10 +98,11 @@ Namespace Logica
             End Get
             Set(value As Boolean)
                 SetProperty(_habilitarCodigoDeposito, value, NameOf(HabilitarCodigoDeposito))
-                If ComandoBuscarDepsosito IsNot Nothing Then ComandoBuscarDepsosito.NotificarCambios()
-                If ComandoInvocarEscaner IsNot Nothing Then ComandoInvocarEscaner.NotificarCambios()
+                ComandoBuscarDepsosito?.NotificarCambios()
+                ComandoInvocarEscaner?.NotificarCambios()
             End Set
         End Property
+
         Private _habilitarCodigoUbicacion As Boolean = False
         Public Property HabilitarCodigoUbicacion As Boolean
             Get
@@ -99,28 +110,49 @@ Namespace Logica
             End Get
             Set(value As Boolean)
                 SetProperty(_habilitarCodigoUbicacion, value, NameOf(HabilitarCodigoUbicacion))
-                If ComandoInvocarEscaner IsNot Nothing Then ComandoInvocarEscaner.NotificarCambios()
+                ComandoInvocarEscaner?.NotificarCambios()
+                ComandoValidarUbicacion?.NotificarCambios()
             End Set
         End Property
-        Private _habilitarCodigoProducto As Boolean
+
+        Private _habilitarCodigoProducto As Boolean = False
         Public Property HabilitarCodigoProducto As Boolean
             Get
                 Return _habilitarCodigoProducto
             End Get
             Set(value As Boolean)
                 SetProperty(_habilitarCodigoProducto, value, NameOf(HabilitarCodigoProducto))
-                If ComandoInvocarEscanerCodigoProducto IsNot Nothing Then ComandoInvocarEscanerCodigoProducto.NotificarCambios()
-
+                ComandoInvocarEscanerCodigoProducto?.NotificarCambios()
             End Set
         End Property
+
+        Private _mostrarPanelConteo As Boolean = False
+        Public Property MostrarPanelConteo As Boolean
+            Get
+                Return _mostrarPanelConteo
+            End Get
+            Set(value As Boolean)
+                SetProperty(_mostrarPanelConteo, value, NameOf(MostrarPanelConteo))
+            End Set
+        End Property
+
+        Private _productoEnConteo As ListaProducto
+        Public Property ProductoEnConteo As ListaProducto
+            Get
+                Return _productoEnConteo
+            End Get
+            Set(value As ListaProducto)
+                SetProperty(_productoEnConteo, value, NameOf(ProductoEnConteo))
+            End Set
+        End Property
+
+#End Region
+
+#Region "Campos y Comandos"
+
         Private _EstaEscaneando As Boolean = False
-
-
-
-
-
-
         Private Shared ReadOnly separator As Char() = {"("c, ")"c}
+
         Private ReadOnly _servicio As IAsignarUbicacionServicio
         Private ReadOnly _dilogService As IdialogService
         Private ReadOnly _mensajeria As IMessenger
@@ -133,258 +165,283 @@ Namespace Logica
         Public ReadOnly Property ComandoResetearValores As RelayCommand
         Public ReadOnly Property ComandoInvocarEscaner As RelayCommand
         Public ReadOnly Property ComandoInvocarEscanerCodigoProducto As RelayCommand
-
         Public ReadOnly Property ComandoValidarUbicacion As RelayCommand
-
         Public ReadOnly Property ComandoGuardarUbicacion As RelayCommand
-
         Public ReadOnly Property ComandoRegresar As RelayCommand
 
+        Public ReadOnly Property ComandoSumarConteoProducto As Command(Of ListaProducto)
+        Public ReadOnly Property ComandoRestarConteoProducto As Command(Of ListaProducto)
+        Public ReadOnly Property ComandoAbrirConteoProducto As Command(Of ListaProducto)
+        Public ReadOnly Property ComandoConfirmarConteo As RelayCommand
+        Public ReadOnly Property ComandoSumarRapido As Command(Of String)
+        Public ReadOnly Property ComandoIgualarTeorico As RelayCommand
+
+        Private _esProductoNuevoEnPanel As Boolean = False
+        Private Const OPCION_SUMAR As String = "➕ Sumar más unidades"
+        Private Const OPCION_REEMPLAZAR As String = "✏️ Volver a contar (reemplazar)"
+        Private Const OPCION_SUMAR_SQL As String = "➕ Sumar al conteo anterior"
+        Private Const OPCION_VALIDAR_SQL As String = "🔄 Contar lo que es (reemplazar anterior)"
+        Private Const OPCION_CANCELAR As String = "Cancelar"
+        Public ReadOnly Property ComandoCancelarConteo As RelayCommand
+#End Region
+
+#Region "Constructor"
 
         Public Sub New(Servicio As IAsignarUbicacionServicio,
-                   DialogService As IdialogService,
+                       DialogService As IdialogService,
                        Mensajeria As IMessenger,
                        LectorQr As IInvocadorLectorQr,
                        Navegacion As IServicioNavegacion)
+
             _servicio = Servicio
             _dilogService = DialogService
             _mensajeria = Mensajeria
             _lectorQr = LectorQr
             _navegacion = Navegacion
 
-            ListaDatosProducto = New ObservableCollection(Of ListaProducto)
+            ListaDatosProducto = New ObservableCollection(Of ListaProducto)()
 
+            ComandoBuscarDepsosito = New RelayCommand(
+                AddressOf ComandoOrquestadorBuscarDeposito,
+                Function() Not String.IsNullOrWhiteSpace(CodigoDeposito) AndAlso HabilitarCodigoDeposito)
 
-            ComandoBuscarDepsosito = New RelayCommand(AddressOf ComandoOrquestadorBuscarDeposito, Function() Not String.IsNullOrWhiteSpace(CodigoDeposito) AndAlso HabilitarCodigoDeposito)
-            ComandoBuscarCodigo = New RelayCommand(AddressOf ComandoOrquestadorBuscarCodigo, Function() Not String.IsNullOrWhiteSpace(CodigoProducto) AndAlso Not String.IsNullOrWhiteSpace(Ubicacion))
+            ComandoValidarUbicacion = New RelayCommand(
+                AddressOf EjecutarComandoValidarUbicacion,
+                Function() IdInventarioActivo > 0 AndAlso HabilitarCodigoUbicacion)
+
+            ComandoBuscarCodigo = New RelayCommand(
+                AddressOf ComandoOrquestadorBuscarCodigo,
+                Function() IdInventarioActivo > 0 AndAlso Not String.IsNullOrWhiteSpace(CodigoProducto) AndAlso Not String.IsNullOrWhiteSpace(Ubicacion))
+
             ComandoEliminarProducto = New RelayCommandConParametro(Of ListaProducto)(AddressOf Eliminarproducto)
             ComandoResetearValores = New RelayCommand(AddressOf EjecutarComandoResetearValores)
-            ComandoInvocarEscaner = New RelayCommand(AddressOf AbrirEscanerQr, Function() HabilitarCodigoDeposito OrElse HabilitarCodigoUbicacion)
-            ComandoInvocarEscanerCodigoProducto = New RelayCommand(AddressOf EscanerBuscarCodigoProducto, Function() HabilitarCodigoProducto)
-            ComandoValidarUbicacion = New RelayCommand(AddressOf EjecutarComandoValidarUbicacion)
-            ComandoGuardarUbicacion = New RelayCommand(AddressOf ComandoOrquestadorInsertarUbicacion, Function() ListaDatosProducto.Any)
-            AddHandler ListaDatosProducto.CollectionChanged, Sub() ComandoGuardarUbicacion?.NotificarCambios()
+
+            ComandoInvocarEscaner = New RelayCommand(
+                AddressOf AbrirEscanerQr,
+                Function() HabilitarCodigoDeposito OrElse HabilitarCodigoUbicacion)
+
+            ComandoInvocarEscanerCodigoProducto = New RelayCommand(
+                AddressOf EscanerBuscarCodigoProducto,
+                Function() HabilitarCodigoProducto)
+
+            ComandoGuardarUbicacion = New RelayCommand(
+                AddressOf ComandoOrquestadorInsertarUbicacion,
+                Function() ListaDatosProducto IsNot Nothing AndAlso ListaDatosProducto.Any(Function(x) x.CantidadTotalEstaPasada > 0D))
+
             ComandoRegresar = New RelayCommand(AddressOf IntentarSalir)
+
+            ComandoSumarConteoProducto = New Command(Of ListaProducto)(
+                Sub(item)
+                    item?.IncrementarUnidad()
+                    ComandoGuardarUbicacion?.NotificarCambios()
+                End Sub)
+
+            ComandoRestarConteoProducto = New Command(Of ListaProducto)(
+                Sub(item)
+                    item?.DecrementarUnidad()
+                    ComandoGuardarUbicacion?.NotificarCambios()
+                End Sub)
+
+            ComandoAbrirConteoProducto = New Command(Of ListaProducto)(AddressOf EjecutarAbrirConteoProducto)
+            ComandoConfirmarConteo = New RelayCommand(AddressOf EjecutarConfirmarConteo)
+            ComandoSumarRapido = New Command(Of String)(AddressOf EjecutarSumarRapido)
+            ComandoIgualarTeorico = New RelayCommand(AddressOf EjecutarIgualarTeorico)
+            ComandoCancelarConteo = New RelayCommand(AddressOf EjecutarCancelarConteo)
+
+            AddHandler ListaDatosProducto.CollectionChanged, Sub() ComandoGuardarUbicacion?.NotificarCambios()
         End Sub
 
+#End Region
 
 #Region "Los Comandos"
 
         Private Async Sub ComandoOrquestadorBuscarDeposito()
             Await OrquestadorBuscarDeposito()
         End Sub
+
         Private Async Sub ComandoOrquestadorBuscarCodigo()
             Await OrquestadorBuscarCodigo()
         End Sub
+
         Private Async Sub ComandoOrquestadorInsertarUbicacion()
             Await OrquestadorInsertarUbicacion()
         End Sub
 
-#End Region
-
-
-#Region "Los Orquestadores"
-        'Para buscar el codigo del deposito
-        Private Async Function OrquestadorBuscarDeposito() As Task(Of Boolean)
-            Dim _exitoso As Boolean = False
-
-            Await EjecutarOrquestador(Async Function(Token)
-
-                                          'llamamos al buscador
-                                          If Not Await BuscarCodigoDeposito(Token) Then
-                                              Return
-                                          End If
-                                          'si todo fue correcto, habilitamos los controladores
-                                          HabilitarUbicacion()
-                                          _exitoso = True
-                                      End Function,
-Sub(Mensaje, Titulo) _dilogService.MostrarInformacionAsync(Mensaje, Titulo),
-Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
-            Return _exitoso
-
-        End Function
-
-
-        'Para buscar el codigo del producto
-
-        Private Async Function OrquestadorBuscarCodigo() As Task
-
-            Await EjecutarOrquestador(Async Function(Token)
-                                          'validamos el codigo del producto
-                                          ValidarCodigoProducto()
-                                          'Verificamos el metodo de la ubicacion del producto
-                                          If Not Await MetodoUbicacionProducto(Token) Then Return
-                                          'Verificamos el metodo de Buscar Codigo
-                                          If Not Await MetodoBuscarCodigoProducto(Token) Then
-                                              _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
-                                              Return
-                                          End If
-
-                                          'si todo esta bien, enfocamos
-                                          ResetearBusquedaCodigo()
-                                      End Function,
-Sub(Mensaje, Titulo) _dilogService.MostrarInformacionAsync(Mensaje, Titulo),
-Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
-
-
-
-        End Function
-
-        'Para insertar las ubicaciones
-
-        Private Async Function OrquestadorInsertarUbicacion() As Task
-            'preguntamos al usuario si quiere guardar
-            If Not Await _dilogService.ConfirmarAsync("¿Desea actualizar la ubicacion de los productos?", "Información") Then Return
-            Await EjecutarOrquestador(Async Function(Token)
-                                          'Ejecutamos el proceso de guardar
-                                          Await GuardarUbicacionProducto(Token)
-
-                                      End Function,
-Sub(Mensaje, Titulo) _dilogService.MostrarInformacionAsync(Mensaje, Titulo),
-Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
-
-
-
-        End Function
-
-
-
-
-#End Region
         Private Async Sub IntentarSalir()
             Await EjecutarIntentarSalir()
         End Sub
 
-        'En caso de que se intente salir con datos, entonces se verifica
-        Public Async Function EjecutarIntentarSalir() As Task
-            If Busy Then Return
-            'Verficamos que no existan datos en la lista para evitar preguntas
-            If ListaDatosProducto IsNot Nothing AndAlso ListaDatosProducto.Any Then
-                Dim Confirmar As Boolean = Await _dilogService.ConfirmarAsync("Aun tienes datos por registrar ¿deseas salir?", "Confimación")
-                'Si es falso, entonces retornamos
-                If Not Confirmar Then Return
-                'si la respuesta es correcta, reseteamos
-                ResetearValores()
+#End Region
+
+#Region "Los Orquestadores"
+
+        Private Async Function OrquestadorBuscarDeposito() As Task(Of Boolean)
+            Dim exitoso As Boolean = False
+
+            Await EjecutarOrquestador(
+                Async Function(Token)
+                    If Not Await BuscarCodigoDeposito(Token) Then Return
+                    HabilitarUbicacion()
+                    exitoso = True
+                End Function,
+                Sub(Mensaje, Titulo) _dilogService.MostrarInformacionAsync(Mensaje, Titulo),
+                Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
+
+            Return exitoso
+        End Function
+
+        Private Async Function OrquestadorBuscarCodigo() As Task
+            Await EjecutarOrquestador(
+                Async Function(Token)
+                    ValidarCodigoProducto()
+
+                    ' Atajo en memoria (0 ms): si ya está en este estante, reabrimos su conteo sin consultar SQL
+                    Dim existenteEnLista = BuscarProductoEnListaActual(CodigoProducto)
+                    If existenteEnLista IsNot Nothing Then
+                        Await ManejarProductoRepetidoEnEstanteAsync(existenteEnLista)
+                        Return
+                    End If
+
+                    ' Un solo viaje a SQL: producto + teórico + ya contado + UbicacionActual
+                    If Not Await MetodoBuscarCodigoProducto(Token) Then
+                        _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
+                        Return
+                    End If
+                End Function,
+                Sub(Mensaje, Titulo) _dilogService.MostrarInformacionAsync(Mensaje, Titulo),
+                Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
+        End Function
+
+        Private Async Function OrquestadorInsertarUbicacion() As Task
+            ' 1. Consolidamos por seguridad si el panel quedó abierto o con edición en curso
+            If ProductoEnConteo IsNot Nothing Then
+                ProductoEnConteo.ConsolidarEdicionPanel()
             End If
-            'llamamos el servicio
-            Await _navegacion.RegresarAsync()
 
-        End Function
-
-
-
-
-#Region "Los metodos Privados"
-
-        'En esta parte mandamos a actualizar en la base de datos. Si todo esta bien, se retorna true
-        Private Async Function ProcesoActualizarUbicacion(Datos As IEnumerable(Of DatosInsertarUbicacionProducto),
-                                                          Cts As CancellationToken) As Task(Of ResultadoSql)
-
-            Dim resultado = Await _servicio.ServicioInsertarUbicacion(Datos, Cts)
-            If Not resultado.Exitoso Then
-                Await _dilogService.MostrarErrorAsync(resultado.MensajeError, "Error")
+            ' 2. Candado defensivo de inventario activo
+            If IdInventarioActivo <= 0 Then
+                Await _dilogService.MostrarErrorAsync(
+                    "No hay un inventario activo vinculado a este depósito. Busca nuevamente el depósito antes de guardar.",
+                    "Sin Inventario Activo")
+                Return
             End If
-            Return resultado
+
+            ' 3. Limpiamos de la lista cualquier producto que haya quedado en 0 o negativo
+            Dim productosEnCero = ListaDatosProducto.Where(Function(x) x.CantidadTotalEstaPasada <= 0D).ToList()
+
+            If productosEnCero.Count > 0 Then
+                Await MainThread.InvokeOnMainThreadAsync(
+                    Sub()
+                        For Each item In productosEnCero
+                            ListaDatosProducto.Remove(item)
+                        Next
+                        ComandoGuardarUbicacion?.NotificarCambios()
+                    End Sub)
+            End If
+
+            ' 4. Filtramos exclusivamente los productos con cantidad real mayor a cero
+            Dim productosValidos = ListaDatosProducto.Where(Function(x) x.CantidadTotalEstaPasada > 0D).ToList()
+
+            If productosValidos.Count = 0 Then
+                Await _dilogService.MostrarErrorAsync(
+                    "No hay productos con cantidad mayor a cero para guardar. Ingresa al menos una existencia real.",
+                    "Sin Cantidades Válidas")
+                _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
+                Return
+            End If
+
+            ' 5. Confirmación clara antes de abrir la transacción SQL
+            Dim avisoDescartados As String = If(
+                productosEnCero.Count > 0,
+                $" (se descartaron {productosEnCero.Count} producto(s) con cantidad en 0)",
+                String.Empty)
+
+            Dim confirmar As Boolean = Await _dilogService.ConfirmarAsync(
+                $"¿Deseas guardar la ubicación '{Ubicacion}' y el conteo de {productosValidos.Count} producto(s) en el Inventario #{IdInventarioActivo}?{avisoDescartados}",
+                "Confirmar Guardado")
+
+            If Not confirmar Then Return
+
+            Await EjecutarOrquestador(
+                Async Function(Token)
+                    Await GuardarUbicacionProducto(productosValidos, Token)
+                End Function,
+                Sub(Mensaje, Titulo) _dilogService.MostrarInformacionAsync(Mensaje, Titulo),
+                Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
         End Function
-        'En esta parte empaquetamos los datos para insertar la ubicacion
-        Private Function EmpaquetarDatosInsertarUbicacion() As IEnumerable(Of DatosInsertarUbicacionProducto)
-
-            Return ListaDatosProducto.Select(Function(x) New DatosInsertarUbicacionProducto With {
-       .CodigoDeposito = CodigoDeposito,
-       .CodigoProducto = x.Codigo,
-       .Ubicacion = Ubicacion
-   }).ToList()
-
-        End Function
-
-        'En esta parte ejecutamos la funcion
-
-        Private Async Function GuardarUbicacionProducto(Cts As CancellationToken) As Task
-            'Enpaquetamos los datos
-            Dim Datos = EmpaquetarDatosInsertarUbicacion()
-            'En esta parte mandamos a actualizar
-            Dim ResultadoActualizar = Await ProcesoActualizarUbicacion(Datos, Cts)
-            'si salio mal, retornamos
-            If Not ResultadoActualizar.Exitoso Then Return
-            'Si salio perfecto, mandamos a resetear todo
-            Await _dilogService.MostrarInformacionAsync("Productos Actualizados con exito", "Información")
-            ResetearValores()
-        End Function
-
-
-
-#Region "ActualizarUbicacion"
-
-
-
 
 #End Region
 
+#Region "Navegación y Control de Estados"
 
+        Public Async Function EjecutarIntentarSalir() As Task
+            If Busy Then Return
 
+            If MostrarPanelConteo Then
+                EjecutarCancelarConteo()
+                Return
+            End If
 
+            If ListaDatosProducto IsNot Nothing AndAlso ListaDatosProducto.Any() Then
+                Dim confirmar As Boolean = Await _dilogService.ConfirmarAsync(
+                    "Aún tienes datos por registrar, ¿deseas salir?",
+                    "Confirmación")
+                If Not confirmar Then Return
+                ResetearValores()
+            End If
 
-
-
-        Private Sub ResetearBusquedaCodigo()
-            CodigoProducto = String.Empty
-            _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
-        End Sub
-        Private Sub HabilitarProducto()
-            HabilitarCodigoDeposito = False
-            HabilitarCodigoUbicacion = False
-            HabilitarCodigoProducto = True
-            _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
-
-        End Sub
+            Await _navegacion.RegresarAsync()
+        End Function
 
         Private Sub HabilitarUbicacion()
             HabilitarCodigoDeposito = False
             HabilitarCodigoUbicacion = True
             _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbUbicacion))
+        End Sub
 
+        Private Sub HabilitarProducto()
+            HabilitarCodigoDeposito = False
+            HabilitarCodigoUbicacion = False
+            HabilitarCodigoProducto = True
+            _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
         End Sub
 
         Private Async Sub EjecutarComandoValidarUbicacion()
             If String.IsNullOrWhiteSpace(Ubicacion) Then Return
-            Dim formatoCorrecto As Boolean = Regex.IsMatch(Ubicacion, "^[A-Za-z]\d+-[A-Za-z]\d+-[A-Za-z]\d+$")
+
+            Dim ubicacionLimpia As String = Ubicacion.Trim().ToUpperInvariant()
+            Dim formatoCorrecto As Boolean = Regex.IsMatch(ubicacionLimpia, "^[A-Z]\d+-[A-Z]\d+-[A-Z]\d+$")
+
             If formatoCorrecto Then
+                Ubicacion = ubicacionLimpia
                 HabilitarProducto()
             Else
-                Await _dilogService.MostrarErrorAsync("El código de ubicación debe tener el formato exacto (Ej: P1-E1-A1).", "Formato Inválido")
+                Await _dilogService.MostrarErrorAsync(
+                    "El código de ubicación debe tener el formato exacto (Ej: P1-E1-A1).",
+                    "Formato Inválido")
             End If
-
         End Sub
 
-
-
-
         Private Sub ValidarCodigoProducto()
-            'este codigo sirve para agregarle los 0 que le falta al codigo del producto
             If Not String.IsNullOrWhiteSpace(CodigoProducto) Then
-                'Acomodamos los espacios vacios
-                Dim CodigoLimpio As String = CodigoProducto.Trim()
+                Dim codigoLimpio As String = CodigoProducto.Trim()
 
-                'Evaluamos
-                If CodigoLimpio.Length < 6 AndAlso CodigoLimpio.All(AddressOf Char.IsDigit) Then
-                    'acomodamos el codigo del producto
-                    CodigoProducto = CodigoLimpio.PadLeft(6, "0"c)
+                If codigoLimpio.Length < 6 AndAlso codigoLimpio.All(AddressOf Char.IsDigit) Then
+                    CodigoProducto = codigoLimpio.PadLeft(6, "0"c)
+                Else
+                    CodigoProducto = codigoLimpio
                 End If
             End If
         End Sub
 
-
         Private Async Sub EjecutarComandoResetearValores()
-            'Preguntamos si vamos a resetar valores
-            Dim DeseaResetear As Boolean = Await _dilogService.ConfirmarAsync("¿Desea reiniciar el proceso?", "Confirmar")
-            If DeseaResetear Then ResetearValores()
-
+            Dim deseaResetear As Boolean = Await _dilogService.ConfirmarAsync(
+                "¿Desea reiniciar todo el proceso (incluyendo el depósito)?",
+                "Confirmar")
+            If deseaResetear Then ResetearValores()
         End Sub
 
-
         Private Sub ResetearValores()
-            'Reiniciamos todos los
-            '
             MainThread.BeginInvokeOnMainThread(
                 Sub()
                     ListaDatosProducto.Clear()
@@ -392,12 +449,30 @@ Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
                     CodigoProducto = String.Empty
                     DescripcionDeposito = String.Empty
                     Ubicacion = String.Empty
+                    IdInventarioActivo = 0
+                    MostrarPanelConteo = False
+                    ProductoEnConteo = Nothing
                     HabilitarCodigoDeposito = True
                     HabilitarCodigoUbicacion = False
                     HabilitarCodigoProducto = False
 
-
                     _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbDeposito))
+                End Sub)
+        End Sub
+
+        Private Sub LimpiarParaSiguienteUbicacion()
+            MainThread.BeginInvokeOnMainThread(
+                Sub()
+                    ListaDatosProducto.Clear()
+                    CodigoProducto = String.Empty
+                    Ubicacion = String.Empty
+                    MostrarPanelConteo = False
+                    ProductoEnConteo = Nothing
+                    HabilitarCodigoDeposito = False
+                    HabilitarCodigoUbicacion = True
+                    HabilitarCodigoProducto = False
+
+                    _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbUbicacion))
                 End Sub)
         End Sub
 
@@ -405,305 +480,427 @@ Sub(Mensaje, Titulo) _dilogService.MostrarErrorAsync(Mensaje, Titulo))
             If ProductoAQuitar Is Nothing Then Return
 
             Dim deseaEliminar As Boolean = Await _dilogService.ConfirmarAsync(
-        $"¿Desea quitar el producto {ProductoAQuitar.Producto} de la lista?",
-        "Confirmar Eliminación")
+                $"¿Desea quitar el producto {ProductoAQuitar.Producto} de la lista?",
+                "Confirmar Eliminación")
 
             If deseaEliminar Then
                 ListaDatosProducto.Remove(ProductoAQuitar)
             End If
         End Sub
 
+#End Region
+
 #Region "BuscarCodigoDeposito"
-        'En esta parte se verifica el Resultado de la busqueda de datos de Deposito
 
         Private Async Function BuscarCodigoDeposito(Cts As CancellationToken) As Task(Of Boolean)
+            Dim datosDeposito = DatosBuscarCodigoDeposito()
+            Dim resultadoServicio = Await BuscarServicioCodigoDeposito(datosDeposito, Cts)
 
-            'Llamamos a empaquetar los datos
-            Dim DatosDeposito = DatosBuscarCodigoDeposito()
+            If Not resultadoServicio.Exitoso Then Return False
 
-            'Llamamos al servicio
+            ' Candado: no avanza si el depósito no tiene un inventario ABIERTO
+            If resultadoServicio.Datos Is Nothing OrElse resultadoServicio.Datos.IdInventarioActivo <= 0 Then
+                IdInventarioActivo = 0
+                DescripcionDeposito = String.Empty
+                Ubicacion = String.Empty
 
-            Dim ResultadoServicio = Await BuscarServicioCodigoDeposito(DatosDeposito, Cts)
+                Await _dilogService.MostrarErrorAsync(
+                    $"El depósito '{resultadoServicio.Datos?.DescripcionDeposito}' ({CodigoDeposito}) no tiene un inventario abierto actualmente. Debe iniciar un inventario activo antes de continuar.",
+                    "Sin Inventario Activo")
 
-            'Si sale bien el resultado, se llena la informacion
-
-            If Not ResultadoServicio.Exitoso Then
+                _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbDeposito))
                 Return False
             End If
 
-            LlenarDatosBuscarCodigoDeposito(ResultadoServicio.Datos)
-
+            LlenarDatosBuscarCodigoDeposito(resultadoServicio.Datos)
             Return True
-
         End Function
 
-        'En esta parte se retorna el resultado del deposito
         Private Async Function BuscarServicioCodigoDeposito(Datos As DatosBuscarDeposito,
-                                                Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoBuscarDeposito))
-
-            Dim ResultadoDeposito = Await _servicio.ServicioBuscarDeposito(Datos, Cts)
-            'Si el resultado fallo, se notifica
-            If Not ResultadoDeposito.Exitoso Then
-                Await _dilogService.MostrarErrorAsync(ResultadoDeposito.MensajeError, "Error")
+                                                            Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoBuscarDeposito))
+            Dim resultadoDeposito = Await _servicio.ServicioBuscarDeposito(Datos, Cts)
+            If Not resultadoDeposito.Exitoso Then
+                Await _dilogService.MostrarErrorAsync(resultadoDeposito.MensajeError, "Error")
             End If
-            Return ResultadoDeposito
-
+            Return resultadoDeposito
         End Function
 
-        'En esta parte se empaqueta los datos para llamar buscarCodigoDeposito
         Private Function DatosBuscarCodigoDeposito() As DatosBuscarDeposito
-
-            Dim Datos As New DatosBuscarDeposito With {.CodigoDeposito = CodigoDeposito}
-
-            Return Datos
-
+            Return New DatosBuscarDeposito With {
+                .CodigoDeposito = CodigoDeposito?.Trim()
+            }
         End Function
 
-
-
-        'en esta parte se llena el resultado
         Private Sub LlenarDatosBuscarCodigoDeposito(DatosDeposito As ResultadoBuscarDeposito)
-
+            CodigoDeposito = CodigoDeposito?.Trim()
             DescripcionDeposito = DatosDeposito.DescripcionDeposito
-
+            IdInventarioActivo = DatosDeposito.IdInventarioActivo
         End Sub
-
-
-
 
 #End Region
 
-#Region "MetodoBuscarCodigoProducto"
-        'En esta parte se comprueba el producto
+#Region "MetodoBuscarCodigoProducto y Panel de Conteo"
 
-        Private Async Function MetodoBuscarCodigoProducto(Cts As CancellationToken) As Task(Of Boolean)
-            'primero verificamos si el producto no se encuentra en la lista
-            If Await VerificarCodigoRepetidoLista() Then Return False
-            'Llamamos al empaquetador
-            Dim datos = EmpaquetarBuscarCodigo()
-            'Buscamos el servicio
-            Dim Resultado = Await BuscarServicioCodigoProducto(datos, Cts)
-            'Si el resultado salio fallo, retornamos falso
-            If Not Resultado.Exitoso Then Return False
-            'Llenamos la lista
-            LlenarListaCodigoProducto(Resultado.Datos)
-            'Si todo esta bien, retornamos true
-            Return True
+        Private Function BuscarProductoEnListaActual(codigo As String) As ListaProducto
+            If String.IsNullOrWhiteSpace(codigo) Then Return Nothing
+            Dim limpio As String = codigo.Trim()
+            Return ListaDatosProducto.FirstOrDefault(
+                Function(p) String.Equals(p.Codigo?.Trim(), limpio, StringComparison.OrdinalIgnoreCase))
         End Function
 
+        Private Async Function MetodoBuscarCodigoProducto(Cts As CancellationToken) As Task(Of Boolean)
+            Dim datos = EmpaquetarBuscarCodigo()
+            Dim resultado = Await BuscarServicioCodigoProducto(datos, Cts)
+            If Not resultado.Exitoso Then Return False
 
+            ' Si vino por código de barras alterno y su código real ya estaba en la lista, reabrimos su conteo
+            Dim existentePorCodigoReal = BuscarProductoEnListaActual(resultado.Datos.Codigo)
+            If existentePorCodigoReal IsNot Nothing Then
+                existentePorCodigoReal.CantidadTeorica = resultado.Datos.CantidadTeorica
+                existentePorCodigoReal.CantidadContada = resultado.Datos.CantidadContada
+                Await ManejarProductoRepetidoEnEstanteAsync(existentePorCodigoReal)
+                Return True
+            End If
 
-        'En esta parte se busca el resultado del producto
+            ' Validamos ubicación en memoria con el dato que ya vino en el mismo SELECT
+            If Not Await ComprobarUbicacionProducto(resultado.Datos.Codigo, resultado.Datos.UbicacionActual) Then
+                CodigoProducto = String.Empty
+                Return False
+            End If
+
+            Await LlenarListaCodigoProductoAsync(resultado.Datos)
+            Return True
+        End Function
 
         Private Async Function BuscarServicioCodigoProducto(Datos As DatosBuscarCodigo,
                                                             Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoBuscarCodigo))
-
-
-            Dim ResultadoCodigo = Await _servicio.ServicioBuscarCodigo(Datos, Cts)
-            'Si el resultado fallo, se norifica
-            If Not ResultadoCodigo.Exitoso Then
-                Await _dilogService.MostrarErrorAsync(ResultadoCodigo.MensajeError, "Error")
-                Return ResultadoCodigo
+            Dim resultadoCodigo = Await _servicio.ServicioBuscarCodigo(Datos, Cts)
+            If Not resultadoCodigo.Exitoso Then
+                Await _dilogService.MostrarErrorAsync(resultadoCodigo.MensajeError, "Error")
             End If
-            'Si sale bien, se retorna con el codigo que es|
-            CodigoProducto = ResultadoCodigo.Datos.Codigo
-            Return ResultadoCodigo
-
+            Return resultadoCodigo
         End Function
-
-        'En esta parte se empaqueta los datos
 
         Private Function EmpaquetarBuscarCodigo() As DatosBuscarCodigo
-
-            Dim Datos As New DatosBuscarCodigo With {.CodigoProducto = CodigoProducto}
-            Return Datos
-
+            Return New DatosBuscarCodigo With {
+                .CodigoProducto = CodigoProducto,
+                .CodigoDeposito = CodigoDeposito,
+                .IdInventario = IdInventarioActivo
+            }
         End Function
 
-        'En esta parte se llena los datos en la lista
+        Private Async Function ComprobarUbicacionProducto(codigoReal As String,
+                                                          ubicacionRegistrada As String) As Task(Of Boolean)
+            If String.IsNullOrWhiteSpace(ubicacionRegistrada) Then Return True
 
-        Private Sub LlenarListaCodigoProducto(ResultadoDatos As ResultadoBuscarCodigo)
-            Dim Lista As New ListaProducto With {.Codigo = ResultadoDatos.Codigo,
-                .Producto = ResultadoDatos.Descripcion,
-                .Marca = ResultadoDatos.Marca,
-                .Modelo = ResultadoDatos.Modelo}
+            Dim ubicacionGuardada As String = ubicacionRegistrada.Trim()
+            Dim ubicacionActual As String = If(Ubicacion, String.Empty).Trim()
 
-            ListaDatosProducto.Add(Lista)
-
-        End Sub
-
-        'En esta parte se verifica que el producto no exista en la lista. Se notifica
-        Private Async Function VerificarCodigoRepetidoLista() As Task(Of Boolean)
-
-            If ListaDatosProducto.Any(Function(X) X.Codigo = CodigoProducto) Then
-                'Notificamos
-                Await _dilogService.MostrarInformacionAsync("El codigo ya se encuentra registrado en la lista.", "Información")
-                'hacemos que nuevamente tenga el foco
-                _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
-                'retornamos True de repetido
+            ' Ya pertenece a ESTA misma ubicación -> permitimos continuar para contar su inventario
+            If String.Equals(ubicacionGuardada, ubicacionActual, StringComparison.OrdinalIgnoreCase) Then
                 Return True
             End If
-            'si no esta repetido, simplemente retornamos false
 
-            Return False
-
-        End Function
-
-#End Region
-
-#Region "MedotoUbicacionProducto"
-        'En esta traemos la consulta de la ubicacion del producto
-
-
-        Private Async Function MetodoUbicacionProducto(Cts As CancellationToken) As Task(Of Boolean)
-
-            'Llamamos al empaquetador
-            Dim Datos = EmpaquetarDatosconsultaUbicacionProducto()
-            'llamamos el servicio
-            Dim ResultadoServicio = Await BuscarServicioConsultaUbicacionProducto(Datos, Cts)
-            If Not ResultadoServicio.Exitoso Then
-                Await _dilogService.MostrarErrorAsync(ResultadoServicio.MensajeError, "Error")
-                Return False
-            End If
-            'Realizamos la comprobacion
-            If Not Await ComprobarUbicacionProducto(ResultadoServicio.Datos) Then Return False
-            'Si todos los pasos salen bien, retornamos true
-            Return True
-
-        End Function
-
-
-
-        Private Async Function BuscarServicioConsultaUbicacionProducto(Datos As DatosConsultarUbicacion,
-                                                                       Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoConsultarUbicacion))
-
-            'Buscamos el resultado
-            Dim Resultado = Await _servicio.ServicioBuscarUbicacionCodigo(Datos, Cts)
-            Return Resultado
-        End Function
-
-        'En esta parte empaquetamos los datos para la consulta de ubicacion de producto
-
-        Private Function EmpaquetarDatosconsultaUbicacionProducto() As DatosConsultarUbicacion
-
-            Dim Datos As New DatosConsultarUbicacion With {.CodigoDeposito = CodigoDeposito,
-                .CodigoProducto = CodigoProducto}
-            Return Datos
-
-        End Function
-
-        'En esta parte comprobamos el resultado de buscar la ubicacion del producto
-        Private Async Function ComprobarUbicacionProducto(Datos As ResultadoConsultarUbicacion) As Task(Of Boolean)
-
-
-            'Si la ubicacion en la misma que ya esta registrada, entonces se notifica y no se permite avanzar
-            If Datos IsNot Nothing AndAlso Datos.Ubicacion = Ubicacion Then
-                Await _dilogService.MostrarErrorAsync($"El código {CodigoProducto} ya se encuentra registrado en esta ubicación.", "Error")
-                Return False
-            End If
-
-
-            'Si la ubicacion es diferencia a la que se esta registrando, entonces tira una alerta
-            If Datos IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(Datos.Ubicacion) AndAlso Datos.Ubicacion <> Ubicacion Then
-                'Solo notificamos para que se tenga presente, pero aun se podra actualizar el producto a la nueva ubicacion
-                Dim deseaContinuar As Boolean = Await _dilogService.ConfirmarAsync(
-                $"El código {CodigoProducto} ya se encuentra registrado en la ubicación {Datos.Ubicacion}. ¿Desea actualizarlo a la nueva ubicación?",
+            ' Estaba registrado en un estante distinto -> pedimos confirmación para reubicar y contar aquí
+            Dim deseaContinuar As Boolean = Await _dilogService.ConfirmarAsync(
+                $"El código {codigoReal} ya se encuentra registrado en la ubicación {ubicacionGuardada}. ¿Desea actualizarlo a {ubicacionActual} y continuar con el conteo?",
                 "Ubicación Diferente")
-                If Not deseaContinuar Then
-                    'Llamamos a la mensajeria
+
+            Return deseaContinuar
+        End Function
+
+        Private Async Function ManejarProductoRepetidoEnEstanteAsync(existente As ListaProducto) As Task
+            If existente Is Nothing Then Return
+
+            CodigoProducto = String.Empty
+
+            ' Si ya tiene unidades contadas en este estante, mostramos menú claro de 3 opciones
+            If existente.CantidadTotalEstaPasada > 0D Then
+                Dim titulo As String = $"{existente.Codigo} ya tiene {existente.CantidadTotalEstaPasada:0.##} en este estante"
+                Dim eleccion As String = Await _dilogService.MostrarOpciones(titulo, OPCION_CANCELAR, OPCION_SUMAR, OPCION_REEMPLAZAR)
+
+                ' Si tocó "Cancelar", presionó Atrás o tocó fuera del menú -> NO tocamos nada
+                If String.IsNullOrWhiteSpace(eleccion) OrElse eleccion = OPCION_CANCELAR Then
                     _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
-                    Return False
+                    Return
+                End If
+
+                ' Guardamos respaldo ANTES de preparar el modo de edición por si se arrepiente dentro del panel
+                existente.GuardarRespaldoEdicion()
+
+                If eleccion = OPCION_SUMAR Then
+                    existente.PrepararParaSumarEnEstante()
+                ElseIf eleccion = OPCION_REEMPLAZAR Then
+                    existente.PrepararParaReemplazarEnEstante()
+                Else
+                    _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
+                    Return
+                End If
+            Else
+                existente.GuardarRespaldoEdicion()
+            End If
+
+            ' Recién cuando el usuario confirmó que sí va a editarlo, subimos la tarjeta al índice 0
+            Await MainThread.InvokeOnMainThreadAsync(
+                Sub()
+                    Dim indiceActual As Integer = ListaDatosProducto.IndexOf(existente)
+                    If indiceActual > 0 Then
+                        ListaDatosProducto.Move(indiceActual, 0)
+                    End If
+                End Sub)
+
+            AbrirPanelConteo(existente, esNuevo:=False)
+        End Function
+
+        Private Async Function LlenarListaCodigoProductoAsync(ResultadoDatos As ResultadoBuscarCodigo) As Task
+            If ResultadoDatos Is Nothing Then Return
+
+            Dim codigoLimpio As String = ResultadoDatos.Codigo?.Trim()
+            Dim modoSql As ModoConteoInventario = ModoConteoInventario.Sumar
+
+            If ResultadoDatos.CantidadContada > 0D Then
+                Dim titulo As String = $"{codigoLimpio} ya tiene {ResultadoDatos.CantidadContada:0.##} contadas en Inv #{IdInventarioActivo}"
+                Dim eleccion As String = Await _dilogService.MostrarOpciones(
+                    titulo,
+                    OPCION_CANCELAR,
+                    OPCION_SUMAR_SQL,
+                    OPCION_VALIDAR_SQL)
+
+                If String.IsNullOrWhiteSpace(eleccion) OrElse eleccion = OPCION_CANCELAR Then
+                    CodigoProducto = String.Empty
+                    _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
+                    Return
+                End If
+
+                If eleccion = OPCION_VALIDAR_SQL Then
+                    modoSql = ModoConteoInventario.ReemplazarValidar
                 End If
             End If
-            Return True
 
+            Dim yaEstabaAqui As Boolean =
+                Not String.IsNullOrWhiteSpace(ResultadoDatos.UbicacionActual) AndAlso
+                String.Equals(ResultadoDatos.UbicacionActual.Trim(), If(Ubicacion, String.Empty).Trim(), StringComparison.OrdinalIgnoreCase)
+
+            Dim productoObjetivo As New ListaProducto With {
+                .Codigo = codigoLimpio,
+                .Producto = ResultadoDatos.Descripcion,
+                .Marca = ResultadoDatos.Marca,
+                .Modelo = ResultadoDatos.Modelo,
+                .CantidadTeorica = ResultadoDatos.CantidadTeorica,
+                .CantidadContada = ResultadoDatos.CantidadContada,
+                .ModoGuardadoSql = modoSql,
+                .YaTieneEstaUbicacion = yaEstabaAqui
+            }
+
+            Await MainThread.InvokeOnMainThreadAsync(
+                Sub()
+                    ListaDatosProducto.Insert(0, productoObjetivo)
+                    CodigoProducto = String.Empty
+                End Sub)
+
+            ' Guardamos respaldo y marcamos esNuevo:=True para que Cancelar (X) retire el ítem si se arrepiente
+            productoObjetivo.GuardarRespaldoEdicion()
+            AbrirPanelConteo(productoObjetivo, esNuevo:=True)
+        End Function
+        Private Sub EjecutarAbrirConteoProducto(producto As ListaProducto)
+            If producto Is Nothing Then Return
+            producto.GuardarRespaldoEdicion()
+            AbrirPanelConteo(producto, esNuevo:=False)
+        End Sub
+        Private Sub AbrirPanelConteo(producto As ListaProducto, esNuevo As Boolean)
+            If producto Is Nothing Then Return
+            _esProductoNuevoEnPanel = esNuevo
+
+            MainThread.BeginInvokeOnMainThread(
+                Sub()
+                    ProductoEnConteo = producto
+                    MostrarPanelConteo = True
+                    _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.ConteoProducto))
+                End Sub)
+        End Sub
+
+        Private Sub EjecutarConfirmarConteo()
+            Dim productoActual As ListaProducto = ProductoEnConteo
+
+            If productoActual IsNot Nothing Then
+                productoActual.ConsolidarEdicionPanel()
+
+                If productoActual.CantidadTotalEstaPasada <= 0D Then
+                    MainThread.BeginInvokeOnMainThread(
+                        Sub()
+                            If ListaDatosProducto.Contains(productoActual) Then
+                                ListaDatosProducto.Remove(productoActual)
+                            End If
+                            ComandoGuardarUbicacion?.NotificarCambios()
+                        End Sub)
+                Else
+                    ComandoGuardarUbicacion?.NotificarCambios()
+                End If
+            End If
+
+            _esProductoNuevoEnPanel = False
+            MostrarPanelConteo = False
+            ProductoEnConteo = Nothing
+            _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
+        End Sub
+        Private Sub EjecutarCancelarConteo()
+            Dim productoActual As ListaProducto = ProductoEnConteo
+            Dim eraNuevo As Boolean = _esProductoNuevoEnPanel
+
+            If productoActual IsNot Nothing Then
+                If eraNuevo Then
+                    ' Si acababa de escanearse y se arrepintió antes de confirmar, lo quitamos de la lista
+                    MainThread.BeginInvokeOnMainThread(
+                        Sub()
+                            If ListaDatosProducto.Contains(productoActual) Then
+                                ListaDatosProducto.Remove(productoActual)
+                            End If
+                            ComandoGuardarUbicacion?.NotificarCambios()
+                        End Sub)
+                Else
+                    ' Si ya existía en el estante, restauramos exactamente lo que tenía antes de abrir el panel
+                    productoActual.RestaurarRespaldoEdicion()
+                    ComandoGuardarUbicacion?.NotificarCambios()
+                End If
+            End If
+
+            _esProductoNuevoEnPanel = False
+            MostrarPanelConteo = False
+            ProductoEnConteo = Nothing
+            _mensajeria.Enviar(New MensajeriaEnfocar(Enfocar.TbCodigo))
+        End Sub
+
+        Private Sub EjecutarSumarRapido(montoTexto As String)
+            If ProductoEnConteo Is Nothing OrElse String.IsNullOrWhiteSpace(montoTexto) Then Return
+            Dim monto As Decimal = 0D
+            If Decimal.TryParse(montoTexto, NumberStyles.Number, CultureInfo.InvariantCulture, monto) Then
+                ProductoEnConteo.SumarCantidad(monto)
+                ComandoGuardarUbicacion?.NotificarCambios()
+            End If
+        End Sub
+
+        Private Sub EjecutarIgualarTeorico()
+            If ProductoEnConteo Is Nothing OrElse Not ProductoEnConteo.PuedeIgualarTeorico Then Return
+            ProductoEnConteo.IgualarConTeorico()
+            ComandoGuardarUbicacion?.NotificarCambios()
+        End Sub
+
+#End Region
+
+#Region "Guardado Transaccional"
+
+        Private Function EmpaquetarDatosInsertarUbicacion(productosValidos As IEnumerable(Of ListaProducto)) As IEnumerable(Of DatosInsertarUbicacionProducto)
+            ' Solo enviamos a MA_UBICACIONxPRODUCTO los artículos sin ubicación o que cambiaron de estante
+            Return productosValidos _
+                .Where(Function(x) Not x.YaTieneEstaUbicacion) _
+                .Select(Function(x) New DatosInsertarUbicacionProducto With {
+                    .CodigoDeposito = CodigoDeposito,
+                    .CodigoProducto = x.Codigo,
+                    .Ubicacion = Ubicacion
+                }).ToList()
+        End Function
+
+        Private Function EmpaquetarDatosInsertarConteo(productosValidos As IEnumerable(Of ListaProducto)) As IEnumerable(Of DatosInsertarConteoInventario)
+            Return productosValidos.Select(Function(x) New DatosInsertarConteoInventario With {
+                .IdInventario = IdInventarioActivo,
+                .CodigoProducto = x.Codigo,
+                .CodigoDeposito = CodigoDeposito,
+                .Ubicacion = Ubicacion,
+                .CantidadContada = x.CantidadTotalEstaPasada,
+                .CantidadTeoricaMomento = x.CantidadTeorica,
+                .ReemplazarConteoAnterior = (x.ModoGuardadoSql = ModoConteoInventario.ReemplazarValidar)
+            }).ToList()
+        End Function
+
+        Private Function EmpaquetarGuardarUbicacionInventario(productosValidos As IEnumerable(Of ListaProducto)) As DatosGuardarUbicacionInventario
+            Return New DatosGuardarUbicacionInventario With {
+                .IdInventario = IdInventarioActivo,
+                .CodigoDeposito = CodigoDeposito,
+                .DatosUbicacion = EmpaquetarDatosInsertarUbicacion(productosValidos),
+                .DatosConteo = EmpaquetarDatosInsertarConteo(productosValidos)
+            }
+        End Function
+
+        Private Async Function ProcesoActualizarUbicacion(Datos As DatosGuardarUbicacionInventario,
+                                                          Cts As CancellationToken) As Task(Of ResultadoSql)
+            Dim resultado = Await _servicio.ServicioInsertarUbicacion(Datos, Cts)
+            If Not resultado.Exitoso Then
+                Await _dilogService.MostrarErrorAsync(resultado.MensajeError, "Error al guardar")
+            End If
+            Return resultado
+        End Function
+
+        Private Async Function GuardarUbicacionProducto(productosValidos As IEnumerable(Of ListaProducto),
+                                                        Cts As CancellationToken) As Task
+            Dim datos = EmpaquetarGuardarUbicacionInventario(productosValidos)
+
+            Dim resultadoActualizar = Await ProcesoActualizarUbicacion(datos, Cts)
+            If Not resultadoActualizar.Exitoso Then Return
+
+
+            LimpiarParaSiguienteUbicacion()
         End Function
 
 #End Region
 
-#Region "Escaner"
-        'En esta parte invocamos el escaner y nos traemos el resultado
+#Region "Escáner"
 
         Private Async Sub AbrirEscanerQr()
             If _EstaEscaneando Then Return
             _EstaEscaneando = True
 
             Try
-                'desenfocamos en caso de escanear
                 _mensajeria.Enviar(New MensajeriaDesenfocarAsignarUbicacion(Enfocar.TbDeposito))
 
                 Dim codigoLeido As String = Await _lectorQr.MostrarVentanaEscaner(Function(Codigo) Codigo.StartsWith(ReglaQR))
-
                 If String.IsNullOrEmpty(codigoLeido) Then Return
-                'Si escanea el qr, lo separamos
+
                 Dim partes As String() = codigoLeido.Split(separator, StringSplitOptions.RemoveEmptyEntries)
 
                 If partes.Length = 3 Then
-                    ' Asignamos automáticamente los valores a las propiedades de tu pantalla
-                    CodigoDeposito = partes(1)
-                    Ubicacion = partes(2)
+                    CodigoDeposito = partes(1).Trim()
 
                     If Not Await OrquestadorBuscarDeposito() Then Return
 
+                    Ubicacion = partes(2).Trim().ToUpperInvariant()
                     EjecutarComandoValidarUbicacion()
                 Else
                     Await _dilogService.MostrarErrorAsync("El formato del QR es incorrecto.", "Error")
                 End If
+            Catch ex As Exception
+                _dilogService.MostrarErrorAsync($"Error al leer el código QR: {ex.Message}", "Error de Escáner")
             Finally
                 _EstaEscaneando = False
             End Try
-
-
         End Sub
-
-        'En esta parte usamos el escaner para buscar el codigo del producto
 
         Private Async Sub EscanerBuscarCodigoProducto()
             If _EstaEscaneando Then Return
             _EstaEscaneando = True
 
             Try
-                'Enviamos para desenfocar
                 _mensajeria.Enviar(New MensajeriaDesenfocarAsignarUbicacion(Enfocar.TbCodigo))
-                Await Task.Delay(200)
-                'En esta parte invocamos el escaner con la regla
-                'El tamaño del texto debe ser exacto en 6
-                Dim CodigoLeido As String = Await _lectorQr.MostrarVentanaEscaner(Function(Codigo) Codigo.Length = 6 AndAlso
-                                                                                  Not Codigo.StartsWith(ReglaQR) AndAlso
-                                                                                  Codigo.All(AddressOf Char.IsDigit))
 
-                'si retorna vacio, se sale del metodo
-                If String.IsNullOrEmpty(CodigoLeido) Then Return
+                ' Si también deseas leer códigos de barras comerciales (EAN-13 / UPC),
+                ' puedes cambiar la condición a: Not String.IsNullOrWhiteSpace(Codigo) AndAlso Not Codigo.StartsWith(ReglaQR)
+                Dim codigoLeido As String = Await _lectorQr.MostrarVentanaEscaner(
+                    Function(Codigo) Codigo.Length = 6 AndAlso
+                                     Not Codigo.StartsWith(ReglaQR) AndAlso
+                                     Codigo.All(AddressOf Char.IsDigit))
 
-                'Si todo esta bien, entonces invocamos el orquetador
+                If String.IsNullOrEmpty(codigoLeido) Then Return
 
-                CodigoProducto = CodigoLeido
-
+                CodigoProducto = codigoLeido
                 Await OrquestadorBuscarCodigo()
-
+            Catch ex As Exception
+                _dilogService.MostrarErrorAsync($"Error al escanear el producto: {ex.Message}", "Error de Escáner")
             Finally
                 _EstaEscaneando = False
             End Try
-
         End Sub
 
-
 #End Region
-
-
-
-
-
-
-#End Region
-
-
-
-
 
     End Class
 
-
-
 End Namespace
-

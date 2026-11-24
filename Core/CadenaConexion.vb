@@ -14,16 +14,19 @@ Namespace Core
         Private ReadOnly _conexionLocal As IOptionsMonitor(Of DatosConexionLocalOpciones)
         Private ReadOnly _conexionPrincipal As IOptionsMonitor(Of DatosConexionPrincipalOpciones)
         Private ReadOnly _conexionStellar As IOptionsMonitor(Of DatosConexionStellarOpciones)
+        Private ReadOnly _conexionCanasto As IOptionsMonitor(Of DatosConexionCanasto)
 
 
         Public Sub New(ConexionLocal As IOptionsMonitor(Of DatosConexionLocalOpciones),
                        ConexionPrincipal As IOptionsMonitor(Of DatosConexionPrincipalOpciones),
                        ConexionStellar As IOptionsMonitor(Of DatosConexionStellarOpciones),
-                       EncriptarSql As IEncriptacionSql)
+                       EncriptarSql As IEncriptacionSql,
+                       ConexionCanasto As IOptionsMonitor(Of DatosConexionCanasto))
             _encriptarSql = EncriptarSql
             _conexionLocal = ConexionLocal
             _conexionPrincipal = ConexionPrincipal
             _conexionStellar = ConexionStellar
+            _conexionCanasto = ConexionCanasto
         End Sub
 
         Public ReadOnly Property CadenaConexion As String Implements ICadenaConexion.CadenaConexion
@@ -75,6 +78,22 @@ Namespace Core
                     .PacketSize = 4096
                 }
                 Return sqlbuilderStellar.ConnectionString
+            End Get
+        End Property
+        Public ReadOnly Property CadenaConexionCanasto As String Implements ICadenaConexion.CadenaConexionCanasto
+            Get
+                Dim ConfiCanasto = _conexionCanasto.CurrentValue
+                Dim sqlbuilderCanasto As New SqlConnectionStringBuilder With {
+                    .DataSource = ConfiCanasto.Servidor,
+                    .InitialCatalog = ConfiCanasto.BaseDatos,
+                    .UserID = ConfiCanasto.Usuario,
+                    .Password = ConfiCanasto.Contraseña,
+                    .TrustServerCertificate = True,
+                    .CommandTimeout = 5, .Encrypt = False,
+                    .Pooling = False,
+                    .PacketSize = 4096
+                }
+                Return sqlbuilderCanasto.ConnectionString
             End Get
         End Property
     End Class
