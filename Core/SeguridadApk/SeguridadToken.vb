@@ -10,8 +10,8 @@ Namespace Core
 
 
         Public Shared Function GenerarTokenHuella() As (TokenPlano As String, TokenHash As Byte())
-            Dim ByteAleatorios As Byte() = RandomNumberGenerator.GetBytes(32)
-            Dim TokenPlano As String = Convert.ToBase64String(ByteAleatorios)
+            Dim BytesAleatorios As Byte() = RandomNumberGenerator.GetBytes(32)
+            Dim TokenPlano As String = Convert.ToBase64String(BytesAleatorios)
             Dim TokenHash As Byte() = CalcularSha256(TokenPlano)
             Return (TokenPlano, TokenHash)
 
