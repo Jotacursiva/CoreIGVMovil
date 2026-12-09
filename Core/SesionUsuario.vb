@@ -4,6 +4,11 @@
 
 Namespace Core
 
+    Public Enum MetodoSesion
+        CLAVE
+        HUELLA
+
+    End Enum
 
     Public Class SesionUsuario
         Implements ISesionUsuario

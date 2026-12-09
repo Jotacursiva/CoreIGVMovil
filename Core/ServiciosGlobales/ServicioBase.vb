@@ -1,72 +1,177 @@
 ﻿Imports System.Threading
 Imports Microsoft.Data.SqlClient
-Imports CoreIGVMovil.Core
 
-Public MustInherit Class ServicioBase
+Namespace Core
 
-    Private ReadOnly _fabricaConexion As IFabricaConexion
+    Public MustInherit Class ServicioBase
 
-    Public Sub New(fabricaConexion As IFabricaConexion)
-        _fabricaConexion = fabricaConexion
-    End Sub
+        Private ReadOnly _fabricaConexion As IFabricaConexion
 
-    ' =========================================================================
-    ' 1. PARA INSERTS, UPDATES Y DELETES (Usa Conexión + Transacción)
-    ' =========================================================================
-    Protected Async Function ComenzarProcesoTransaccion(
-        TipoBaseDatos As TipoBaseDatos,
-        Operacion As Func(Of SqlConnection, SqlTransaction, Task(Of ResultadoSql)),
-        Cts As CancellationToken) As Task(Of ResultadoSql)
+        Public Sub New(fabricaConexion As IFabricaConexion)
+            _fabricaConexion = fabricaConexion
+        End Sub
 
-        Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
-            Await conn.OpenAsync(Cts).ConfigureAwait(False)
+        ' =========================================================================
+        ' 1. TRANSACCIONES SIN DATOS DE RETORNO (INSERTS, UPDATES, DELETES -> ResultadoSql)
+        ' =========================================================================
+        Protected Async Function ComenzarProcesoTransaccion(
+            TipoBaseDatos As TipoBaseDatos,
+            Operacion As Func(Of SqlConnection, SqlTransaction, Task(Of ResultadoSql)),
+            Cts As CancellationToken) As Task(Of ResultadoSql)
 
-            Using trans = CType(Await conn.BeginTransactionAsync(Cts).ConfigureAwait(False), SqlTransaction)
+            Try
+                Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
+                    Await conn.OpenAsync(Cts).ConfigureAwait(False)
 
-                Dim resultado As ResultadoSql = Nothing
-                Dim excepcionOcurrida As Exception = Nothing
+                    Using trans = CType(Await conn.BeginTransactionAsync(Cts).ConfigureAwait(False), SqlTransaction)
+                        Dim resultado As ResultadoSql = Nothing
+                        Dim excepcionOcurrida As Exception = Nothing
 
-                ' 1. Ejecutamos la operación y atrapamos cualquier error en la variable
-                Try
-                    resultado = Await Operacion(conn, trans).ConfigureAwait(False)
-                Catch ex As Exception
-                    ' Guardamos la excepción sin usar Await aquí adentro
-                    excepcionOcurrida = ex
-                End Try
+                        Try
+                            resultado = Await Operacion(conn, trans).ConfigureAwait(False)
+                        Catch ex As Exception
+                            excepcionOcurrida = ex
+                        End Try
 
-                ' 2. Evaluamos los errores FUERA del Catch (donde Await sí es legal)
-                If excepcionOcurrida IsNot Nothing Then
-                    Await trans.RollbackAsync(Cts).ConfigureAwait(False)
-                    Return ResultadoSql.Fallo($"Error transaccional: {excepcionOcurrida.Message}")
-                End If
+                        If excepcionOcurrida IsNot Nothing Then
+                            Await TryRollbackAsync(trans).ConfigureAwait(False)
 
-                ' 3. Si no hubo excepciones, validamos el resultado de la lógica de negocio
-                If resultado IsNot Nothing AndAlso resultado.Exitoso Then
-                    Await trans.CommitAsync(Cts).ConfigureAwait(False)
-                    Return resultado
-                Else
-                    Await trans.RollbackAsync(Cts).ConfigureAwait(False)
-                    Return resultado
-                End If
+                            If TypeOf excepcionOcurrida Is OperationCanceledException Then
+                                Return ResultadoSql.Fallo("La operación fue cancelada por el usuario.")
+                            End If
 
-            End Using
-        End Using
-    End Function
+                            Return ResultadoSql.Fallo($"Error transaccional: {excepcionOcurrida.Message}")
+                        End If
 
-    ' =========================================================================
-    ' 2. PARA SELECTS (Búsquedas rápidas sin bloquear las tablas)
-    ' =========================================================================
-    Protected Async Function ComenzarProcesoConsulta(Of T)(
-        TipoBaseDatos As TipoBaseDatos,
-        Operacion As Func(Of SqlConnection, Task(Of T)),
-        Cts As CancellationToken) As Task(Of T)
+                        If resultado IsNot Nothing AndAlso resultado.Exitoso Then
+                            Await trans.CommitAsync(CancellationToken.None).ConfigureAwait(False)
+                            Return resultado
+                        Else
+                            Await TryRollbackAsync(trans).ConfigureAwait(False)
+                            Return If(resultado, ResultadoSql.Fallo("La operación transaccional no devolvió resultado."))
+                        End If
+                    End Using
+                End Using
 
-        Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
-            Await conn.OpenAsync(Cts).ConfigureAwait(False)
+            Catch ex As SqlException
+                Return ResultadoSql.Fallo($"Error de conexión con la base de datos: {ex.Message}")
+            Catch ex As OperationCanceledException
+                Return ResultadoSql.Fallo("La operación fue cancelada por el usuario.")
+            Catch ex As Exception
+                Return ResultadoSql.Fallo($"Error inesperado: {ex.Message}")
+            End Try
+        End Function
 
-            ' Le prestamos la conexión limpia a tu método para que lea los datos
-            Return Await Operacion(conn).ConfigureAwait(False)
-        End Using
-    End Function
+        ' =========================================================================
+        ' 2. TRANSACCIONES CON DATOS DE RETORNO (ESCRITURAS QUE DEVUELVEN DATOS -> ResultadoSql(Of T))
+        ' =========================================================================
+        Protected Async Function ComenzarProcesoTransaccion(Of T)(
+            TipoBaseDatos As TipoBaseDatos,
+            Operacion As Func(Of SqlConnection, SqlTransaction, Task(Of ResultadoSql(Of T))),
+            Cts As CancellationToken) As Task(Of ResultadoSql(Of T))
 
-End Class
+            Try
+                Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
+                    Await conn.OpenAsync(Cts).ConfigureAwait(False)
+
+                    Using trans = CType(Await conn.BeginTransactionAsync(Cts).ConfigureAwait(False), SqlTransaction)
+                        Dim resultado As ResultadoSql(Of T) = Nothing
+                        Dim excepcionOcurrida As Exception = Nothing
+
+                        Try
+                            resultado = Await Operacion(conn, trans).ConfigureAwait(False)
+                        Catch ex As Exception
+                            excepcionOcurrida = ex
+                        End Try
+
+                        If excepcionOcurrida IsNot Nothing Then
+                            Await TryRollbackAsync(trans).ConfigureAwait(False)
+
+                            If TypeOf excepcionOcurrida Is OperationCanceledException Then
+                                Return ResultadoSql(Of T).Fallo("La operación fue cancelada por el usuario.")
+                            End If
+
+                            Return ResultadoSql(Of T).Fallo($"Error transaccional: {excepcionOcurrida.Message}")
+                        End If
+
+                        If resultado IsNot Nothing AndAlso resultado.Exitoso Then
+                            Await trans.CommitAsync(CancellationToken.None).ConfigureAwait(False)
+                            Return resultado
+                        Else
+                            Await TryRollbackAsync(trans).ConfigureAwait(False)
+                            Return If(resultado, ResultadoSql(Of T).Fallo("La operación transaccional no devolvió resultado."))
+                        End If
+                    End Using
+                End Using
+
+            Catch ex As SqlException
+                Return ResultadoSql(Of T).Fallo($"Error de conexión con la base de datos: {ex.Message}")
+            Catch ex As OperationCanceledException
+                Return ResultadoSql(Of T).Fallo("La operación fue cancelada por el usuario.")
+            Catch ex As Exception
+                Return ResultadoSql(Of T).Fallo($"Error inesperado: {ex.Message}")
+            End Try
+        End Function
+
+        ' =========================================================================
+        ' 3. CONSULTAS CON DATOS DE RETORNO (SELECTS -> ResultadoSql(Of T))
+        ' =========================================================================
+        Protected Async Function ComenzarProcesoConsulta(Of T)(
+            TipoBaseDatos As TipoBaseDatos,
+            Operacion As Func(Of SqlConnection, Task(Of ResultadoSql(Of T))),
+            Cts As CancellationToken) As Task(Of ResultadoSql(Of T))
+
+            Try
+                Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
+                    Await conn.OpenAsync(Cts).ConfigureAwait(False)
+                    Return Await Operacion(conn).ConfigureAwait(False)
+                End Using
+
+            Catch ex As SqlException
+                Return ResultadoSql(Of T).Fallo($"No se pudo conectar con la base de datos: {ex.Message}")
+            Catch ex As OperationCanceledException
+                Return ResultadoSql(Of T).Fallo("La operación fue cancelada por el usuario.")
+            Catch ex As Exception
+                Return ResultadoSql(Of T).Fallo($"Error inesperado: {ex.Message}")
+            End Try
+        End Function
+
+        ' =========================================================================
+        ' 4. CONSULTAS U OPERACIONES SIN DATOS DE RETORNO (SIN TRANSACCIÓN -> ResultadoSql)
+        ' =========================================================================
+        Protected Async Function ComenzarProcesoConsulta(
+            TipoBaseDatos As TipoBaseDatos,
+            Operacion As Func(Of SqlConnection, Task(Of ResultadoSql)),
+            Cts As CancellationToken) As Task(Of ResultadoSql)
+
+            Try
+                Using conn = DirectCast(_fabricaConexion.CrearConexion(TipoBaseDatos), SqlConnection)
+                    Await conn.OpenAsync(Cts).ConfigureAwait(False)
+                    Return Await Operacion(conn).ConfigureAwait(False)
+                End Using
+
+            Catch ex As SqlException
+                Return ResultadoSql.Fallo($"No se pudo conectar con la base de datos: {ex.Message}")
+            Catch ex As OperationCanceledException
+                Return ResultadoSql.Fallo("La operación fue cancelada por el usuario.")
+            Catch ex As Exception
+                Return ResultadoSql.Fallo($"Error inesperado: {ex.Message}")
+            End Try
+        End Function
+
+        ' =========================================================================
+        ' HELPER INTERNO: ROLLBACK SEGURO SI LA CONEXIÓN SE CORTÓ
+        ' =========================================================================
+        Private Shared Async Function TryRollbackAsync(trans As SqlTransaction) As Task
+            If trans Is Nothing OrElse trans.Connection Is Nothing Then Return
+
+            Try
+                Await trans.RollbackAsync(CancellationToken.None).ConfigureAwait(False)
+            Catch
+                ' Si el socket se desconectó, SQL Server revierte automáticamente la transacción al cerrarse la conexión.
+            End Try
+        End Function
+
+    End Class
+
+End Namespace

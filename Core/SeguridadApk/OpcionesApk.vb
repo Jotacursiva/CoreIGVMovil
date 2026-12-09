@@ -18,8 +18,10 @@
         'Claves para guardar en almacenamiento local
         Public Const ClaveStorageIdDispositivo As String = "IGV_SEG_DEVICE_ID"
         Public Const ClaveStorageTokenHuella As String = "IGV_SEG_BIOMETRIC_TOKEN"
-        Public Const ClaveStorageUsuarioHuella As String = "IGV_SEG_BIOMETRIC_USER"
         Public Const ClaveStorageNombreHuella As String = "IGV_SEG_BIOMETRIC_NAME"
+        Public Const ClaveStorageUltimoUsuario As String = "IGV_SEG_LAST_USER"
+        Public Const ClaveStorageUsuarioHuella As String = "IGV_SEG_BIOMETRIC_USER"
+
 
 
 

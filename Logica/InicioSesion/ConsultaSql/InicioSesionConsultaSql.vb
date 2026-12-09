@@ -38,8 +38,8 @@ Namespace Logica
                 @IdSesionHuella                                                       AS IdSesionHuella
             FROM [VAD10].[dbo].[MA_USUARIOS] AS U WITH (NOLOCK)
             LEFT JOIN [VENTAS].[dbo].[SEG_USUARIO_APK] AS PA WITH (NOLOCK)
-                ON PA.CodigoUsuario = @CodUsuario
-            WHERE U.codusuario = @CodUsuario;
+                ON PA.CodigoUsuario COLLATE DATABASE_DEFAULT = @CodUsuario COLLATE DATABASE_DEFAULT
+            WHERE U.codusuario COLLATE DATABASE_DEFAULT = @CodUsuario COLLATE DATABASE_DEFAULT;
 
             -- RESULTADO 2: Árbol dinámico de opciones activas para el usuario
             WITH OpcionesGlobales AS (
@@ -66,7 +66,7 @@ Namespace Logica
                         OR EXISTS (
                             SELECT 1
                             FROM [VENTAS].[dbo].[SEG_USUARIO_OPCIONES_APK] AS UO WITH (NOLOCK)
-                            WHERE UO.CodigoUsuario = @CodUsuario
+                            WHERE UO.CodigoUsuario COLLATE DATABASE_DEFAULT = @CodUsuario COLLATE DATABASE_DEFAULT
                               AND UO.IdOpcion = G.IdOpcion
                               AND UO.IsActivo = 1
                         )
@@ -82,7 +82,7 @@ Namespace Logica
                         OR EXISTS (
                             SELECT 1
                             FROM [VENTAS].[dbo].[SEG_USUARIO_OPCIONES_APK] AS UO WITH (NOLOCK)
-                            WHERE UO.CodigoUsuario = @CodUsuario
+                            WHERE UO.CodigoUsuario COLLATE DATABASE_DEFAULT = @CodUsuario COLLATE DATABASE_DEFAULT
                               AND UO.IdOpcion = G.IdOpcion
                               AND UO.IsActivo = 1
                         )
@@ -128,19 +128,16 @@ Namespace Logica
 
 SELECT TOP 1 @CodUsuario = RTRIM(U.codusuario)
                 FROM [VAD10].[dbo].[MA_USUARIOS] AS U WITH (NOLOCK)
-                WHERE U.login_name = @LoginEntrada
-                   OR U.codusuario = @LoginEntrada;" & BloqueSqlCargaSesion
+                WHERE U.login_name COLLATE DATABASE_DEFAULT = @LoginEntrada COLLATE DATABASE_DEFAULT
+                   OR U.codusuario COLLATE DATABASE_DEFAULT  = @LoginEntrada COLLATE DATABASE_DEFAULT;" & BloqueSqlCargaSesion
                                                                        Dim Parametros As New DynamicParameters()
                                                                        Parametros.Add("@Usuario", Usuario, DbType.AnsiString, size:=60)
                                                                        Parametros.Add("@VersionApp", VersionApp, DbType.Int32)
                                                                        Dim Comando = New CommandDefinition(Consulta, Parametros, Transaccion, commandType:=CommandType.Text, cancellationToken:=Cts)
                                                                        Using Multi = Await Conn.QueryMultipleAsync(Comando).ConfigureAwait(False)
                                                                            Dim UsuarioDb = Await Multi.ReadFirstOrDefaultAsync(Of UsuarioLoginDb)().ConfigureAwait(False)
-                                                                           If UsuarioDb Is Nothing Then Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no existe o no esta configurado en la base de datos. Comuniquese con administración.")
                                                                            Dim Opciones = (Await Multi.ReadAsync(Of OpcionMenu)().ConfigureAwait(False)).ToList()
-                                                                           If Opciones.Count = 0 Then Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene opciones configuradas en el sistema. Comuniquese con administración.")
                                                                            Dim Depositos = (Await Multi.ReadAsync(Of String)().ConfigureAwait(False)).ToList()
-                                                                           If Depositos.Count = 0 Then Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene ningún deposito asignado por defecto. Comuniquese con administración.")
                                                                            Dim Paquete = New ResultadoLoginPaquete With {
                                                                            .Usuario = UsuarioDb,
                                                                            .Opciones = Opciones,
@@ -169,17 +166,14 @@ DECLARE @IdSesionHuella BIGINT      = NULL;
                   AND S.Estado = 'ACTIVO'
                   AND S.FechaExpiracion > SYSDATETIME();" & BloqueSqlCargaSesion
                                                                        Dim Parametros As New DynamicParameters()
-                                                                       Parametros.Add("@TokenHash", TokenHash, DbType.Byte, size:=32)
+                                                                       Parametros.Add("@TokenHash", TokenHash, DbType.Binary, size:=32)
                                                                        Parametros.Add("@IdDispositivo", IdDispositivo, DbType.String, size:=100)
                                                                        Parametros.Add("@VersionApp", VersionApp, DbType.Int32)
                                                                        Dim Comando = New CommandDefinition(Consulta, Parametros, Transaccion, commandType:=CommandType.Text, cancellationToken:=Cts)
                                                                        Using Multi = Await Conn.QueryMultipleAsync(Comando).ConfigureAwait(False)
                                                                            Dim UsuarioDb = Await Multi.ReadFirstOrDefaultAsync(Of UsuarioLoginDb)().ConfigureAwait(False)
-                                                                           If UsuarioDb Is Nothing Then Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no existe o no esta configurado en la base de datos. Comuniquese con administración.")
                                                                            Dim Opciones = (Await Multi.ReadAsync(Of OpcionMenu)().ConfigureAwait(False)).ToList()
-                                                                           If Opciones.Count = 0 Then Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene opciones configuradas en el sistema. Comuniquese con administración.")
                                                                            Dim Depositos = (Await Multi.ReadAsync(Of String)().ConfigureAwait(False)).ToList()
-                                                                           If Depositos.Count = 0 Then Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene ningún deposito asignado por defecto. Comuniquese con administración.")
                                                                            Dim Paquete = New ResultadoLoginPaquete With {
                                                                            .Usuario = UsuarioDb,
                                                                            .Opciones = Opciones,
@@ -293,7 +287,7 @@ VALUES (
                                                  Return ResultadoSql.Fallo("Los datos de auditoría son obligatorios.")
                                              End If
 
-                                             Dim SqlTexto As String = "INSERT INTO [VENTAS].[dbo].[SEG_AUDITORIA_ACCESO_APK] (
+                                             Dim Consulta As String = "INSERT INTO [VENTAS].[dbo].[SEG_AUDITORIA_ACCESO_APK] (
                                                                    CodigoUsuario,
                                                                    UsuarioIntentado,
                                                                    Metodo,
@@ -324,7 +318,7 @@ VALUES (
                                              Parametros.Add("@IdDispositivo", Datos.IdDispositivo, DbType.String, size:=100)
                                              Parametros.Add("@NombreDispositivo", Datos.NombreDispositivo, DbType.String, size:=120)
 
-                                             Dim Comando = New CommandDefinition(SqlTexto, Parametros, Transaccion, commandType:=CommandType.Text, cancellationToken:=Cts)
+                                             Dim Comando = New CommandDefinition(Consulta, Parametros, Transaccion, commandType:=CommandType.Text, cancellationToken:=Cts)
                                              Dim FilasAfectadas = Await Conn.ExecuteAsync(Comando).ConfigureAwait(False)
 
                                              If FilasAfectadas < 1 Then
