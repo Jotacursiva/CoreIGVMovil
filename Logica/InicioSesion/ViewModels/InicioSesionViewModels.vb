@@ -1,10 +1,8 @@
-﻿
-Imports CoreIGVMovil.Core
+﻿Imports CoreIGVMovil.Core
 Imports CoreIGVMovil.InicioSesionModels
 Imports Microsoft.Maui.ApplicationModel
 
 Namespace Logica
-
 
     Public Class InicioSesionViewModels
         Inherits VMBASE
@@ -101,8 +99,8 @@ Namespace Logica
         Public ReadOnly Property SubtituloPlataforma As String
             Get
                 Return If(_plataforma.IsWindows,
-                          "Acceso de Escritorio — Inventario y Operaciones",
-                          "Acceso Móvil — Almacén y Consultas")
+                          "Acceso de Escritorio",
+                          "Acceso Móvil")
             End Get
         End Property
 
@@ -127,10 +125,6 @@ Namespace Logica
         Private _biometriaDisponibleEnEquipo As Boolean = False
         Private _inicializado As Boolean = False
 
-        ''' <summary>
-        ''' Callback opcional o ruta de destino tras autenticarse correctamente.
-        ''' Puedes ajustarla a tu menú dinámico cuando lo creemos.
-        ''' </summary>
         Public Property RutaDestinoPostLogin As String = "//ConsultorProductosView"
 
         Public ReadOnly Property ComandoIniciarSesion As RelayCommand
@@ -178,7 +172,7 @@ Namespace Logica
 
 #End Region
 
-#Region "Ciclo de Vida (Llamar desde OnAppearing de LoginView)"
+#Region "Ciclo de Vida"
 
         Public Async Function InicializarAsync() As Task
             MensajeEstado = String.Empty
@@ -188,23 +182,25 @@ Namespace Logica
                 _biometriaDisponibleEnEquipo = Await _biometria.EstaDisponibleAsync()
 
                 Dim tokenLocal As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageTokenHuella)
-                Dim usuarioLocal As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageUsuarioHuella)
+                Dim usuarioHuellaLocal As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageUsuarioHuella)
                 Dim nombreLocal As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageNombreHuella)
+                Dim ultimoUsuarioLocal As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageUltimoUsuario)
 
-                ' Precargamos el último usuario que inició sesión en este equipo para ahorrar tecleo
-                If Not String.IsNullOrWhiteSpace(usuarioLocal) AndAlso String.IsNullOrWhiteSpace(Usuario) Then
-                    Usuario = usuarioLocal
+                Dim usuarioSugerido As String = If(Not String.IsNullOrWhiteSpace(ultimoUsuarioLocal),
+                                                   ultimoUsuarioLocal,
+                                                   usuarioHuellaLocal)
+
+                If Not String.IsNullOrWhiteSpace(usuarioSugerido) AndAlso String.IsNullOrWhiteSpace(Usuario) Then
+                    Usuario = usuarioSugerido
                 End If
 
                 Dim tieneTokenValidoLocal As Boolean =
                     _biometriaDisponibleEnEquipo AndAlso
                     Not String.IsNullOrWhiteSpace(tokenLocal)
 
-                NombreUsuarioHuella = If(tieneTokenValidoLocal, If(nombreLocal, usuarioLocal), String.Empty)
+                NombreUsuarioHuella = If(tieneTokenValidoLocal, If(nombreLocal, usuarioHuellaLocal), String.Empty)
                 MostrarBotonHuella = tieneTokenValidoLocal
 
-                ' Si es la primera aparición de la pantalla en Android y ya tiene huella configurada,
-                ' podemos lanzar el lector automáticamente para entrar en 1 segundo.
                 If Not _inicializado AndAlso tieneTokenValidoLocal AndAlso _plataforma.IsAndroid Then
                     _inicializado = True
                     Await OrquestadorLoginHuellaAsync()
@@ -246,6 +242,7 @@ Namespace Logica
                 Sub(Mensaje, Titulo) _dialogService.MostrarErrorAsync(Mensaje, Titulo))
 
             LimpiarCredencialesHuellaLocales()
+            _storage.Eliminar(OpcionesApk.ClaveStorageUltimoUsuario)
             Usuario = String.Empty
             Clave = String.Empty
             MensajeEstado = String.Empty
@@ -267,12 +264,13 @@ Namespace Logica
                     Dim nombreDispositivo As String = _storage.ObtenerNombreDispositivo()
 
                     Dim datos As New DatosLoginClave With {
-                        .Usuario = Usuario.Trim(),
-                        .Clave = Clave.Trim(),
-                        .VersionApp = OpcionesApk.VersionActualApk,
-                        .idDispositivo = idDispositivo,
-                        .nombreDispositivo = nombreDispositivo
-                    }
+    .Usuario = Usuario.Trim(),
+    .Clave = Clave.Trim(),
+    .VersionApp = OpcionesApk.VersionActualApk,
+    .Plataforma = OpcionesApk.ObtenerPlataformaActual(_plataforma),
+    .IdDispositivo = idDispositivo,
+    .NombreDispositivo = nombreDispositivo
+}
 
                     Dim resultado = Await _loginServicio.ServicioIniciarSesionClaveAsync(datos, Token)
 
@@ -286,24 +284,18 @@ Namespace Logica
                 Sub(Mensaje, Titulo) _dialogService.MostrarInformacionAsync(Mensaje, Titulo),
                 Sub(Mensaje, Titulo) _dialogService.MostrarErrorAsync(Mensaje, Titulo))
 
-            If paqueteExitoso Is Nothing OrElse paqueteExitoso.Usuario Is Nothing Then Return
+            If paqueteExitoso Is Nothing OrElse paqueteExitoso.Usuario Is Nothing OrElse Not _sesion.IsAutenticado Then Return
 
-            ' 1. Guardamos la sesión en memoria
-            CargarSesionEnMemoria(paqueteExitoso)
-
-            ' 2. Recordamos el último usuario solo para autocompletar el Entry (NO tocar ClaveStorageUsuarioHuella aquí)
             Await _storage.GuardarAsync(OpcionesApk.ClaveStorageUltimoUsuario, paqueteExitoso.Usuario.LoginUsuario)
 
-            ' 3. Si había una huella guardada de OTRO usuario, limpiamos las credenciales locales de huella
             Dim duenoToken As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageUsuarioHuella)
             If Not String.IsNullOrWhiteSpace(duenoToken) AndAlso
-   Not String.Equals(duenoToken, paqueteExitoso.Usuario.LoginUsuario, StringComparison.OrdinalIgnoreCase) Then
+               Not String.Equals(duenoToken, paqueteExitoso.Usuario.LoginUsuario, StringComparison.OrdinalIgnoreCase) Then
                 LimpiarCredencialesHuellaLocales()
             End If
 
-            ' 4. Ahora sí ofrecemos activar huella si corresponde
             Await OfrecerActivarHuellaSiCorrespondeAsync(paqueteExitoso.Usuario)
-            ' 5. Limpiamos clave de memoria y navegamos a la pantalla principal
+
             Clave = String.Empty
             Await NavegarDespuesDeLoginAsync()
         End Function
@@ -312,7 +304,6 @@ Namespace Logica
             If Busy OrElse Not MostrarBotonHuella Then Return
             MensajeEstado = String.Empty
 
-            ' 1. Verificación biométrica local en el sensor del dispositivo
             Dim lecturaBiometrica = Await _biometria.AutenticarAsync(
                 "Iniciar Sesión",
                 $"Confirma tu huella para ingresar como {NombreUsuarioHuella}")
@@ -324,7 +315,6 @@ Namespace Logica
                 Return
             End If
 
-            ' 2. Recuperamos el token cifrado del Keystore y calculamos su SHA-256 en memoria
             Dim tokenPlano As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageTokenHuella)
             If String.IsNullOrWhiteSpace(tokenPlano) Then
                 LimpiarCredencialesHuellaLocales()
@@ -342,18 +332,17 @@ Namespace Logica
                     Dim nombreDispositivo As String = _storage.ObtenerNombreDispositivo()
 
                     Dim datos As New DatosLoginHuella With {
-                        .tokenHash = tokenHash,
-                        .VersionApp = OpcionesApk.VersionActualApk,
-                        .idDispositivo = idDispositivo,
-                        .nombreDispositivo = nombreDispositivo
-                    }
-
+    .TokenHash = tokenHash,
+    .VersionApp = OpcionesApk.VersionActualApk,
+    .Plataforma = OpcionesApk.ObtenerPlataformaActual(_plataforma),
+    .IdDispositivo = idDispositivo,
+    .NombreDispositivo = nombreDispositivo
+}
                     Dim resultado = Await _loginServicio.ServicioIniciarSesionHuellaAsync(datos, Token)
 
                     If Not resultado.Exitoso Then
                         MensajeEstado = resultado.MensajeError
-                        ' Esto borra el token aunque el fallo haya sido un timeout de red o caída momentánea de SQL
-                        debeLimpiarTokenLocal = True
+                        debeLimpiarTokenLocal = DebeRevocarTokenLocal(resultado.MensajeError)
                         Return
                     End If
 
@@ -367,35 +356,28 @@ Namespace Logica
                 Return
             End If
 
-            If paqueteExitoso Is Nothing OrElse paqueteExitoso.Usuario Is Nothing Then Return
+            If paqueteExitoso Is Nothing OrElse paqueteExitoso.Usuario Is Nothing OrElse Not _sesion.IsAutenticado Then Return
 
-            CargarSesionEnMemoria(paqueteExitoso)
+            Await _storage.GuardarAsync(OpcionesApk.ClaveStorageUltimoUsuario, paqueteExitoso.Usuario.LoginUsuario)
             Await NavegarDespuesDeLoginAsync()
         End Function
 
 #End Region
 
-#Region "Helpers de Sesión, Huella y Navegación"
+#Region "Helpers de Huella y Navegación"
 
-        Private Sub CargarSesionEnMemoria(paquete As ResultadoLoginPaquete)
-            Dim u = paquete.Usuario
-            _sesion.IniciarSesion(
-                CodigoUsuario:=u.CodigoUsuario,
-                LoginUsuario:=u.LoginUsuario,
-                NombreCompleto:=u.NombreCompleto,
-                Localidad:=u.Localidad,
-                IsSuperUsuario:=u.IsSuperUsuario,
-                IsAccesoTodosDepositos:=u.IsAccesoTodosDepositos,
-                IsHuellaActiva:=u.IsHuellaActiva,
-                VersionPermisos:=u.VersionPermisos,
-                Opciones:=paquete.Opciones,
-                Depositos:=paquete.Depositos)
-        End Sub
+        Private Function DebeRevocarTokenLocal(mensajeError As String) As Boolean
+            If String.IsNullOrWhiteSpace(mensajeError) Then Return False
+            Dim texto As String = mensajeError.Trim()
+            Return texto.IndexOf("no es válida", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                   texto.IndexOf("ha expirado", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                   texto.IndexOf("no está habilitado", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                   texto.IndexOf("no se encuentra activo", StringComparison.OrdinalIgnoreCase) >= 0
+        End Function
 
         Private Async Function OfrecerActivarHuellaSiCorrespondeAsync(usr As UsuarioLoginDb) As Task
             If Not _biometriaDisponibleEnEquipo OrElse Not usr.IsHuellaActiva Then Return
 
-            ' Si ya existe un token guardado para ESTE mismo usuario en este equipo, no volvemos a preguntar
             Dim tokenActual As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageTokenHuella)
             Dim usuarioActualToken As String = Await _storage.ObtenerAsync(OpcionesApk.ClaveStorageUsuarioHuella)
 
@@ -410,7 +392,6 @@ Namespace Logica
 
             If Not deseaActivar Then Return
 
-            ' Confirmamos una lectura de huella antes de emitir el token definitivo
             Dim lectura = Await _biometria.AutenticarAsync(
                 "Vincular Huella Digital",
                 "Coloca tu dedo en el sensor para habilitar el acceso rápido")
@@ -426,8 +407,8 @@ Namespace Logica
                 Async Function(Token)
                     Dim datosHuella As New DatosRegistrarHuella With {
                         .CodigoUsuario = usr.CodigoUsuario,
-                        .idDispositivo = idDispositivo,
-                        .nombreDispositivo = nombreDispositivo,
+                        .IdDispositivo = idDispositivo,
+                        .NombreDispositivo = nombreDispositivo,
                         .TokenHash = parToken.TokenHash,
                         .DiasVigencia = 30
                     }
@@ -449,29 +430,39 @@ Namespace Logica
 
         Private Sub LimpiarCredencialesHuellaLocales()
             _storage.Eliminar(OpcionesApk.ClaveStorageTokenHuella)
+            _storage.Eliminar(OpcionesApk.ClaveStorageUsuarioHuella)
             _storage.Eliminar(OpcionesApk.ClaveStorageNombreHuella)
             MostrarBotonHuella = False
             NombreUsuarioHuella = String.Empty
         End Sub
 
+        Private Function ResolverRutaPostLogin() As String
+            Dim rutaDinamica As String = If(_sesion.RutaInicialApp, String.Empty).Trim()
+
+            If String.IsNullOrWhiteSpace(rutaDinamica) Then
+                Return RutaDestinoPostLogin
+            End If
+
+            If rutaDinamica.StartsWith("//", StringComparison.Ordinal) OrElse rutaDinamica.StartsWith("/", StringComparison.Ordinal) Then
+                Return rutaDinamica
+            End If
+
+            Return $"//{rutaDinamica}"
+        End Function
+
         Private Async Function NavegarDespuesDeLoginAsync() As Task
-            ' Reemplaza esta línea si tu IServicioNavegacion tiene un método específico como IrARutaRaizAsync(RutaDestinoPostLogin)
+            Dim rutaDestino As String = ResolverRutaPostLogin()
+
             Await MainThread.InvokeOnMainThreadAsync(
                 Async Function()
                     If Microsoft.Maui.Controls.Shell.Current IsNot Nothing Then
-                        Await Microsoft.Maui.Controls.Shell.Current.GoToAsync(RutaDestinoPostLogin)
+                        Await Microsoft.Maui.Controls.Shell.Current.GoToAsync(rutaDestino)
                     End If
                 End Function)
         End Function
 
 #End Region
 
-
     End Class
 
-
-
-
 End Namespace
-
-

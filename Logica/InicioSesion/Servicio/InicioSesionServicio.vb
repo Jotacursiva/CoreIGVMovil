@@ -1,65 +1,82 @@
-﻿
+﻿Imports System.Linq
 Imports System.Threading
 Imports CoreIGVMovil.Core
 Imports CoreIGVMovil.InicioSesionModels
 Imports Microsoft.Data.SqlClient
+Imports CoreIGVMovil.Mensajeria
 
 Namespace Logica
-
-
 
     Public Class InicioSesionServicio
         Inherits ServicioBase
         Implements IInicioSesionServicio
+
+        Private Const DiasVigenciaHuellaPorDefecto As Integer = 30
         Private ReadOnly _consultaSql As IInicioSesionConsultaSql
-        Public Sub New(FabricaConexion As IFabricaConexion, ConsultaSql As IInicioSesionConsultaSql)
+        Private ReadOnly _sesionUsuario As ISesionUsuario
+        Private ReadOnly _messenger As IMessenger
+
+        Public Sub New(FabricaConexion As IFabricaConexion,
+                       ConsultaSql As IInicioSesionConsultaSql,
+                       SesionUsuario As ISesionUsuario,
+                       Messenger As IMessenger)
             MyBase.New(FabricaConexion)
             _consultaSql = ConsultaSql
+            _sesionUsuario = SesionUsuario
+            _messenger = Messenger
         End Sub
 
         Public Async Function ServicioIniciarSesionClaveAsync(Datos As DatosLoginClave, Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoLoginPaquete)) Implements IInicioSesionServicio.ServicioIniciarSesionClaveAsync
             If Datos Is Nothing OrElse String.IsNullOrWhiteSpace(Datos.Usuario) OrElse String.IsNullOrWhiteSpace(Datos.Clave) Then
                 Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("Debe ingresar usuario y contraseña.")
             End If
+
+            Dim usuarioEntrada As String = Datos.Usuario.Trim()
+            Dim claveEntrada As String = Datos.Clave.Trim()
+            Dim idDispositivo As String = If(String.IsNullOrWhiteSpace(Datos.IdDispositivo), String.Empty, Datos.IdDispositivo.Trim())
+            Dim nombreDispositivo As String = If(String.IsNullOrWhiteSpace(Datos.NombreDispositivo), String.Empty, Datos.NombreDispositivo.Trim())
+
             Return Await ComenzarProcesoConsulta(TipoBaseDatos.Principal, Async Function(Conexion)
-                                                                              Dim ResultadoConsulta = Await _consultaSql.ConsultaBuscarUsuarioPorLoginAsync(Conexion, Nothing, Datos.Usuario, Datos.VersionApp, Cts)
+                                                                              Dim resultadoConsulta = Await _consultaSql.ConsultaBuscarUsuarioPorLoginAsync(
+    Conexion,
+    Nothing,
+    usuarioEntrada,
+    Datos.VersionApp,
+    Datos.Plataforma,
+    Cts).ConfigureAwait(False)
 
-                                                                              If ResultadoConsulta Is Nothing OrElse Not ResultadoConsulta.Exitoso OrElse ResultadoConsulta.Datos Is Nothing OrElse ResultadoConsulta.Datos.Usuario Is Nothing Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, Nothing, Datos.Usuario.Trim(), MetodoSesion.CLAVE, "Usuario_no_Existe", Datos.IdDispositivo, Datos.NombreDispositivo, Cts)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo(If(ResultadoConsulta?.MensajeError, "No se pudo consultar el usuario."))
+                                                                              If resultadoConsulta Is Nothing OrElse Not resultadoConsulta.Exitoso Then
+                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo(If(String.IsNullOrWhiteSpace(resultadoConsulta?.MensajeError), "No se pudo consultar el usuario en el servidor.", resultadoConsulta.MensajeError))
                                                                               End If
 
-                                                                              Dim UsuarioDb = ResultadoConsulta.Datos.Usuario
-                                                                              If Not UsuarioDb.IsActivoErp Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, UsuarioDb.CodigoUsuario, Datos.Usuario.Trim(), MetodoSesion.CLAVE, "UsuarioInactivo", Datos.IdDispositivo, Datos.NombreDispositivo, Cts)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no se encuentra activo en el sistema")
+                                                                              If resultadoConsulta.Datos Is Nothing OrElse resultadoConsulta.Datos.Usuario Is Nothing Then
+                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, Nothing, usuarioEntrada, MetodoSesion.CLAVE, "UsuarioNoExiste", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
+                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("Usuario o clave incorrectos.")
                                                                               End If
 
-                                                                              If Not UsuarioDb.IsActivoApk OrElse Not UsuarioDb.TienePerfilApk Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, UsuarioDb.CodigoUsuario, Datos.Usuario.Trim(), MetodoSesion.CLAVE, "InactivoApk", Datos.IdDispositivo, Datos.NombreDispositivo, Cts)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no se encuentra activo en la aplicacion")
+                                                                              Dim paquete = resultadoConsulta.Datos
+                                                                              Dim usuarioDb = paquete.Usuario
+                                                                              Dim claveGuardada As String = If(usuarioDb.ClaveErp, String.Empty).Trim()
+                                                                              usuarioDb.ClaveErp = String.Empty
+
+                                                                              If Not usuarioDb.IsActivoErp Then
+                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, usuarioEntrada, MetodoSesion.CLAVE, "UsuarioInactivo", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
+                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no se encuentra activo en el sistema.")
                                                                               End If
 
-                                                                              If Not String.Equals(Datos.Clave.Trim(), UsuarioDb.ClaveErp.Trim, StringComparison.Ordinal) Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, UsuarioDb.CodigoUsuario, Datos.Usuario.Trim(), MetodoSesion.CLAVE, "ClaveInvalida", Datos.IdDispositivo, Datos.NombreDispositivo, Cts)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("Usuario o Clave incorrectos.")
+                                                                              If Not usuarioDb.TienePerfilApk OrElse Not usuarioDb.IsActivoApk Then
+                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, usuarioEntrada, MetodoSesion.CLAVE, "InactivoApk", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
+                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no se encuentra activo en la aplicación.")
                                                                               End If
 
-                                                                              If ResultadoConsulta.Datos.Opciones Is Nothing OrElse ResultadoConsulta.Datos.Opciones.Count = 0 Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, UsuarioDb.CodigoUsuario, Datos.Usuario.Trim(), MetodoSesion.CLAVE, "SinOpciones", Datos.IdDispositivo, Datos.NombreDispositivo, Cts)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene opciones configurada en el sistema")
+                                                                              If Not String.Equals(claveEntrada, claveGuardada, StringComparison.Ordinal) Then
+                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, usuarioEntrada, MetodoSesion.CLAVE, "ClaveInvalida", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
+                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("Usuario o clave incorrectos.")
                                                                               End If
 
-                                                                              If Not UsuarioDb.IsSuperUsuario AndAlso Not UsuarioDb.IsAccesoTodosDepositos AndAlso (ResultadoConsulta.Datos.Depositos Is Nothing OrElse ResultadoConsulta.Datos.Depositos.Count = 0) Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, UsuarioDb.CodigoUsuario, Datos.Usuario.Trim(), MetodoSesion.CLAVE, "SinDeposito", Datos.IdDispositivo, Datos.NombreDispositivo, Cts)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene depositos configurada en el sistema")
-                                                                              End If
-
-                                                                              UsuarioDb.ClaveErp = String.Empty
-                                                                              Await RegistrarAuditoriaAsync(Conexion, Nothing, UsuarioDb.CodigoUsuario, Datos.Usuario.Trim(), MetodoSesion.CLAVE, "LoginExitoso", Datos.IdDispositivo, Datos.NombreDispositivo, Cts)
-                                                                              Return ResultadoSql(Of ResultadoLoginPaquete).Exito(ResultadoConsulta.Datos)
+                                                                              Return Await ValidarYActivarPerfilAsync(Conexion, paquete, usuarioEntrada, MetodoSesion.CLAVE, idDispositivo, nombreDispositivo, False, Cts).ConfigureAwait(False)
                                                                           End Function,
-                                                 Cts)
+                                                 Cts).ConfigureAwait(False)
         End Function
 
         Public Async Function ServicioIniciarSesionHuellaAsync(Datos As DatosLoginHuella, Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoLoginPaquete)) Implements IInicioSesionServicio.ServicioIniciarSesionHuellaAsync
@@ -71,14 +88,26 @@ Namespace Logica
             Dim nombreDispositivo As String = If(String.IsNullOrWhiteSpace(Datos.NombreDispositivo), String.Empty, Datos.NombreDispositivo.Trim())
 
             Return Await ComenzarProcesoConsulta(TipoBaseDatos.Principal, Async Function(Conexion)
-                                                                              Dim resultadoConsulta = Await _consultaSql.ConsultaBuscarUsuarioPorHuellaAsync(Conexion, Nothing, Datos.TokenHash, idDispositivo, Datos.VersionApp, Cts).ConfigureAwait(False)
-
-                                                                              If resultadoConsulta Is Nothing OrElse Not resultadoConsulta.Exitoso OrElse resultadoConsulta.Datos Is Nothing OrElse resultadoConsulta.Datos.Usuario Is Nothing Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, Nothing, String.Empty, MetodoSesion.HUELLA, "HuellaNoValidaOExpirada", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo(If(String.IsNullOrWhiteSpace(resultadoConsulta?.MensajeError), "La sesión por huella no es válida o ha expirado. Inicie sesión con su contraseña.", resultadoConsulta.MensajeError))
+                                                                              Dim resultadoConsulta = Await _consultaSql.ConsultaBuscarUsuarioPorHuellaAsync(
+    Conexion,
+    Nothing,
+    Datos.TokenHash,
+    idDispositivo,
+    Datos.VersionApp,
+    Datos.Plataforma,
+    Cts).ConfigureAwait(False)
+                                                                              If resultadoConsulta Is Nothing OrElse Not resultadoConsulta.Exitoso Then
+                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo(If(String.IsNullOrWhiteSpace(resultadoConsulta?.MensajeError), "No se pudo validar la sesión biométrica en el servidor.", resultadoConsulta.MensajeError))
                                                                               End If
 
-                                                                              Dim usuarioDb = resultadoConsulta.Datos.Usuario
+                                                                              If resultadoConsulta.Datos Is Nothing OrElse resultadoConsulta.Datos.Usuario Is Nothing Then
+                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, Nothing, String.Empty, MetodoSesion.HUELLA, "HuellaNoValidaOExpirada", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
+                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("La sesión por huella no es válida o ha expirado. Inicie sesión con su contraseña.")
+                                                                              End If
+
+                                                                              Dim paquete = resultadoConsulta.Datos
+                                                                              Dim usuarioDb = paquete.Usuario
+                                                                              usuarioDb.ClaveErp = String.Empty
                                                                               Dim refUsuario As String = If(String.IsNullOrWhiteSpace(usuarioDb.LoginUsuario), usuarioDb.CodigoUsuario, usuarioDb.LoginUsuario)
 
                                                                               If Not usuarioDb.IsActivoErp Then
@@ -96,25 +125,9 @@ Namespace Logica
                                                                                   Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El acceso por huella no está habilitado para este usuario.")
                                                                               End If
 
-                                                                              If resultadoConsulta.Datos.Opciones Is Nothing OrElse resultadoConsulta.Datos.Opciones.Count = 0 Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, refUsuario, MetodoSesion.HUELLA, "SinOpciones", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene opciones configuradas en el sistema.")
-                                                                              End If
-
-                                                                              If Not usuarioDb.IsSuperUsuario AndAlso Not usuarioDb.IsAccesoTodosDepositos AndAlso (resultadoConsulta.Datos.Depositos Is Nothing OrElse resultadoConsulta.Datos.Depositos.Count = 0) Then
-                                                                                  Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, refUsuario, MetodoSesion.HUELLA, "SinDeposito", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
-                                                                                  Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene depósitos configurados en el sistema.")
-                                                                              End If
-
-                                                                              Const diasVigenciaHuella As Integer = 30
-                                                                              Await _consultaSql.ConsultaActualizarUltimoUsoHuellaAsync(Conexion, Nothing, usuarioDb.IdSesionHuella.Value, diasVigenciaHuella, Cts).ConfigureAwait(False)
-
-                                                                              usuarioDb.ClaveErp = String.Empty
-                                                                              Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, refUsuario, MetodoSesion.HUELLA, "LoginExitoso", idDispositivo, nombreDispositivo, Cts).ConfigureAwait(False)
-
-                                                                              Return ResultadoSql(Of ResultadoLoginPaquete).Exito(resultadoConsulta.Datos)
+                                                                              Return Await ValidarYActivarPerfilAsync(Conexion, paquete, refUsuario, MetodoSesion.HUELLA, idDispositivo, nombreDispositivo, True, Cts).ConfigureAwait(False)
                                                                           End Function,
-                                                                  Cts).ConfigureAwait(False)
+                                                 Cts).ConfigureAwait(False)
         End Function
 
         Public Async Function ServicioActivarHuellaDispositivoAsync(Datos As DatosRegistrarHuella, Cts As CancellationToken) As Task(Of ResultadoSql) Implements IInicioSesionServicio.ServicioActivarHuellaDispositivoAsync
@@ -153,7 +166,7 @@ Namespace Logica
 
                                                                                  Return ResultadoSql.Exito()
                                                                              End Function,
-                                                                     Cts).ConfigureAwait(False)
+                                                    Cts).ConfigureAwait(False)
         End Function
 
         Public Async Function ServicioRevocarHuellaDispositivoAsync(IdDispositivo As String, UsuarioIntentado As String, NombreDispositivo As String, Cts As CancellationToken) As Task(Of ResultadoSql) Implements IInicioSesionServicio.ServicioRevocarHuellaDispositivoAsync
@@ -176,7 +189,107 @@ Namespace Logica
 
                                                                                  Return ResultadoSql.Exito()
                                                                              End Function,
-                                                                     Cts).ConfigureAwait(False)
+                                                    Cts).ConfigureAwait(False)
+        End Function
+
+        Public Sub ServicioCerrarSesion() Implements IInicioSesionServicio.ServicioCerrarSesion
+            _sesionUsuario.CerrarSesion()
+
+            _messenger.Enviar(New InicioSesionMensajeriaSesionActualizada With {
+                .IsAutenticado = False,
+                .CodigoUsuario = String.Empty,
+                .LoginUsuario = String.Empty,
+                .NombreCompleto = String.Empty,
+                .ClaveRol = String.Empty,
+                .NombreRol = String.Empty,
+                .NivelJerarquiaRol = 0,
+                .ClaveOpcionInicial = String.Empty,
+                .RutaInicialApp = String.Empty
+            })
+        End Sub
+
+        Private Async Function ValidarYActivarPerfilAsync(Conexion As SqlConnection,
+                                                          Paquete As ResultadoLoginPaquete,
+                                                          UsuarioIntentado As String,
+                                                          Metodo As String,
+                                                          IdDispositivo As String,
+                                                          NombreDispositivo As String,
+                                                          ActualizarHuella As Boolean,
+                                                          Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoLoginPaquete))
+            Dim usuarioDb = Paquete.Usuario
+
+            Dim tieneRolActivo As Boolean = usuarioDb.IdRol.HasValue AndAlso
+                                            usuarioDb.IdRol.Value > 0 AndAlso
+                                            Not String.IsNullOrWhiteSpace(usuarioDb.ClaveRol) AndAlso
+                                            Paquete.RolUsuario IsNot Nothing AndAlso
+                                            Paquete.RolUsuario.Count > 0
+
+            If Not usuarioDb.IsSuperUsuario AndAlso Not tieneRolActivo Then
+                Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, UsuarioIntentado, Metodo, "SinRolActivo", IdDispositivo, NombreDispositivo, Cts).ConfigureAwait(False)
+                Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene un rol activo asignado en la aplicación.")
+            End If
+
+            Dim tienePantallas As Boolean = Paquete.Opciones IsNot Nothing AndAlso
+                                Paquete.Opciones.Any(Function(o) o IsNot Nothing AndAlso String.Equals(If(o.Tipo, String.Empty).Trim(), "PANTALLA", StringComparison.OrdinalIgnoreCase))
+
+            If Not tienePantallas OrElse String.IsNullOrWhiteSpace(usuarioDb.RutaInicialApp) Then
+                If usuarioDb.TieneOpcionesEnOtraPlataforma Then
+                    Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, UsuarioIntentado, Metodo, "PlataformaNoPermitida", IdDispositivo, NombreDispositivo, Cts).ConfigureAwait(False)
+                    Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("Tu perfil no tiene pantallas habilitadas para este tipo de dispositivo.")
+                End If
+
+                Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, UsuarioIntentado, Metodo, "SinOpciones", IdDispositivo, NombreDispositivo, Cts).ConfigureAwait(False)
+                Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene pantallas configuradas para esta versión de la aplicación.")
+            End If
+
+            If Not usuarioDb.IsSuperUsuario AndAlso Not usuarioDb.IsAccesoTodosDepositos AndAlso (Paquete.Depositos Is Nothing OrElse Paquete.Depositos.Count = 0) Then
+                Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, UsuarioIntentado, Metodo, "SinDeposito", IdDispositivo, NombreDispositivo, Cts).ConfigureAwait(False)
+                Return ResultadoSql(Of ResultadoLoginPaquete).Fallo("El usuario no tiene depósitos configurados en el sistema.")
+            End If
+
+            If ActualizarHuella AndAlso usuarioDb.IdSesionHuella.HasValue AndAlso usuarioDb.IdSesionHuella.Value > 0 Then
+                Await _consultaSql.ConsultaActualizarUltimoUsoHuellaAsync(Conexion, Nothing, usuarioDb.IdSesionHuella.Value, DiasVigenciaHuellaPorDefecto, Cts).ConfigureAwait(False)
+            End If
+
+            Await _consultaSql.ConsultaActualizarUltimoAccesoAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, Cts).ConfigureAwait(False)
+            Await RegistrarAuditoriaAsync(Conexion, Nothing, usuarioDb.CodigoUsuario, UsuarioIntentado, Metodo, "LoginExitoso", IdDispositivo, NombreDispositivo, Cts).ConfigureAwait(False)
+
+            _sesionUsuario.IniciarSesion(
+                usuarioDb.CodigoUsuario,
+                usuarioDb.LoginUsuario,
+                usuarioDb.NombreCompleto,
+                usuarioDb.Localidad,
+                usuarioDb.IsSuperUsuario,
+                usuarioDb.IsAccesoTodosDepositos,
+                usuarioDb.IsHuellaActiva,
+                usuarioDb.VersionPermisos,
+                usuarioDb.IdRol,
+                usuarioDb.ClaveRol,
+                usuarioDb.NombreRol,
+                usuarioDb.NivelJerarquiaRol,
+                usuarioDb.ClaveOpcionInicial,
+                usuarioDb.RutaInicialApp,
+                Paquete.RolUsuario,
+                Paquete.Opciones,
+                Paquete.Depositos)
+
+            Dim etiquetaRol As String = If(_sesionUsuario.IsSuperUsuario AndAlso String.IsNullOrWhiteSpace(_sesionUsuario.NombreRol),
+                                           "Super Usuario",
+                                           _sesionUsuario.NombreRol)
+
+            _messenger.Enviar(New InicioSesionMensajeriaSesionActualizada With {
+                .IsAutenticado = True,
+                .CodigoUsuario = _sesionUsuario.CodigoUsuario,
+                .LoginUsuario = _sesionUsuario.LoginUsuario,
+                .NombreCompleto = _sesionUsuario.NombreCompleto,
+                .ClaveRol = _sesionUsuario.ClaveRol,
+                .NombreRol = etiquetaRol,
+                .NivelJerarquiaRol = _sesionUsuario.NivelJerarquiaRol,
+                .ClaveOpcionInicial = _sesionUsuario.ClaveOpcionInicial,
+                .RutaInicialApp = _sesionUsuario.RutaInicialApp
+            })
+
+            Return ResultadoSql(Of ResultadoLoginPaquete).Exito(Paquete)
         End Function
 
         Private Async Function RegistrarAuditoriaAsync(Conexion As SqlConnection,
@@ -188,26 +301,17 @@ Namespace Logica
                                                        IdDispositivo As String,
                                                        NombreDispositivo As String,
                                                        Cts As CancellationToken) As Task
-            Dim DatosAuditoria As New DatosAuditoriaAcceso With {
+            Dim datosAuditoria As New DatosAuditoriaAcceso With {
                 .CodigoUsuario = CodigoUsuario,
                 .IdDispositivo = IdDispositivo,
-                .Metodo = Metodo.ToString(),
+                .Metodo = If(Metodo, String.Empty).Trim(),
                 .NombreDispositivo = NombreDispositivo,
-                .Resultado = Resultado,
-                .UsuarioIntentado = UsuarioIntentado}
-            Await _consultaSql.ConsultaRegistrarAuditoriaAsync(Conexion, Transaccion, DatosAuditoria, Cts)
-
+                .Resultado = If(Resultado, String.Empty).Trim(),
+                .UsuarioIntentado = If(UsuarioIntentado, String.Empty).Trim()
+            }
+            Await _consultaSql.ConsultaRegistrarAuditoriaAsync(Conexion, Transaccion, datosAuditoria, Cts).ConfigureAwait(False)
         End Function
-
-
-
-
-
 
     End Class
 
-
-
-
 End Namespace
-
