@@ -1,6 +1,8 @@
 ﻿Imports CoreIGVMovil.Core
 Imports CoreIGVMovil.InicioSesionModels
+Imports CoreIGVMovil.SincronizacionLocalModels
 Imports Microsoft.Maui.ApplicationModel
+Imports CoreIGVMovil.AperturaCajaModels
 
 Namespace Logica
 
@@ -110,6 +112,61 @@ Namespace Logica
             End Get
         End Property
 
+        Private _textoEstadoCarga As String = "Validando acceso..."
+        Public Property TextoEstadoCarga As String
+            Get
+                Return _textoEstadoCarga
+            End Get
+            Set(value As String)
+                SetProperty(_textoEstadoCarga, value, NameOf(TextoEstadoCarga))
+            End Set
+        End Property
+
+        Private _detalleCarga As String = String.Empty
+        Public Property DetalleCarga As String
+            Get
+                Return _detalleCarga
+            End Get
+            Set(value As String)
+                SetProperty(_detalleCarga, value, NameOf(DetalleCarga))
+                OnPropertyChanged(NameOf(TieneDetalleCarga))
+            End Set
+        End Property
+
+        Public ReadOnly Property TieneDetalleCarga As Boolean
+            Get
+                Return Not String.IsNullOrWhiteSpace(DetalleCarga)
+            End Get
+        End Property
+
+        Private _porcentajeCarga As Double = 0
+        Public Property PorcentajeCarga As Double
+            Get
+                Return _porcentajeCarga
+            End Get
+            Set(value As Double)
+                Dim acotado As Double = Math.Max(0.0, Math.Min(1.0, value))
+                SetProperty(_porcentajeCarga, acotado, NameOf(PorcentajeCarga))
+                OnPropertyChanged(NameOf(PorcentajeCargaTexto))
+            End Set
+        End Property
+
+        Public ReadOnly Property PorcentajeCargaTexto As String
+            Get
+                Return $"{CInt(Math.Round(PorcentajeCarga * 100.0))} %"
+            End Get
+        End Property
+
+        Private _mostrarProgresoCarga As Boolean = False
+        Public Property MostrarProgresoCarga As Boolean
+            Get
+                Return _mostrarProgresoCarga
+            End Get
+            Set(value As Boolean)
+                SetProperty(_mostrarProgresoCarga, value, NameOf(MostrarProgresoCarga))
+            End Set
+        End Property
+
 #End Region
 
 #Region "Campos y Comandos"
@@ -121,6 +178,8 @@ Namespace Logica
         Private ReadOnly _plataforma As IContextoPlataforma
         Private ReadOnly _dialogService As IdialogService
         Private ReadOnly _navegacion As IServicioNavegacion
+        Private ReadOnly _sincronizacionLocal As ISincronizacionLocalServicio
+        Private ReadOnly _aperturaCaja As IAperturaCajaServicio
 
         Private _biometriaDisponibleEnEquipo As Boolean = False
         Private _inicializado As Boolean = False
@@ -142,7 +201,9 @@ Namespace Logica
                        Storage As IAlmacenamientoSeguro,
                        Plataforma As IContextoPlataforma,
                        DialogService As IdialogService,
-                       Navegacion As IServicioNavegacion)
+                       Navegacion As IServicioNavegacion,
+                       SincronizacionLocal As ISincronizacionLocalServicio,
+                       AperturaCaja As IAperturaCajaServicio)
 
             _loginServicio = LoginServicio
             _sesion = Sesion
@@ -151,6 +212,8 @@ Namespace Logica
             _plataforma = Plataforma
             _dialogService = DialogService
             _navegacion = Navegacion
+            _sincronizacionLocal = SincronizacionLocal
+            _aperturaCaja = AperturaCaja
 
             ComandoIniciarSesion = New RelayCommand(
                 AddressOf EjecutarComandoIniciarSesion,
@@ -177,6 +240,7 @@ Namespace Logica
         Public Async Function InicializarAsync() As Task
             MensajeEstado = String.Empty
             Clave = String.Empty
+            ReiniciarIndicadorCarga()
 
             Try
                 _biometriaDisponibleEnEquipo = Await _biometria.EstaDisponibleAsync()
@@ -234,6 +298,8 @@ Namespace Logica
             Dim idDispositivo As String = Await _storage.ObtenerGenerarIdDispositivoAsync()
             Dim nombreDispositivo As String = _storage.ObtenerNombreDispositivo()
 
+            ReiniciarIndicadorCarga("Desvinculando dispositivo...")
+
             Await EjecutarOrquestador(
                 Async Function(Token)
                     Await _loginServicio.ServicioRevocarHuellaDispositivoAsync(idDispositivo, Usuario, nombreDispositivo, Token)
@@ -246,6 +312,7 @@ Namespace Logica
             Usuario = String.Empty
             Clave = String.Empty
             MensajeEstado = String.Empty
+            ReiniciarIndicadorCarga()
         End Sub
 
 #End Region
@@ -255,6 +322,7 @@ Namespace Logica
         Private Async Function OrquestadorLoginClaveAsync() As Task
             If Busy Then Return
             MensajeEstado = String.Empty
+            ReiniciarIndicadorCarga("Validando acceso...")
 
             Dim paqueteExitoso As ResultadoLoginPaquete = Nothing
 
@@ -264,13 +332,13 @@ Namespace Logica
                     Dim nombreDispositivo As String = _storage.ObtenerNombreDispositivo()
 
                     Dim datos As New DatosLoginClave With {
-    .Usuario = Usuario.Trim(),
-    .Clave = Clave.Trim(),
-    .VersionApp = OpcionesApk.VersionActualApk,
-    .Plataforma = OpcionesApk.ObtenerPlataformaActual(_plataforma),
-    .IdDispositivo = idDispositivo,
-    .NombreDispositivo = nombreDispositivo
-}
+                        .Usuario = Usuario.Trim(),
+                        .Clave = Clave.Trim(),
+                        .VersionApp = OpcionesApk.VersionActualApk,
+                        .Plataforma = OpcionesApk.ObtenerPlataformaActual(_plataforma),
+                        .IdDispositivo = idDispositivo,
+                        .NombreDispositivo = nombreDispositivo
+                    }
 
                     Dim resultado = Await _loginServicio.ServicioIniciarSesionClaveAsync(datos, Token)
 
@@ -285,6 +353,18 @@ Namespace Logica
                 Sub(Mensaje, Titulo) _dialogService.MostrarErrorAsync(Mensaje, Titulo))
 
             If paqueteExitoso Is Nothing OrElse paqueteExitoso.Usuario Is Nothing OrElse Not _sesion.IsAutenticado Then Return
+
+            Dim cajaOk As Boolean = Await ValidarORegistrarCajaSiCorrespondeAsync()
+            If Not cajaOk Then
+                Clave = String.Empty
+                Return
+            End If
+
+            Dim sincronizacionOk As Boolean = Await SincronizarBaseLocalSiCorrespondeAsync()
+            If Not sincronizacionOk Then
+                Clave = String.Empty
+                Return
+            End If
 
             Await _storage.GuardarAsync(OpcionesApk.ClaveStorageUltimoUsuario, paqueteExitoso.Usuario.LoginUsuario)
 
@@ -326,18 +406,21 @@ Namespace Logica
             Dim paqueteExitoso As ResultadoLoginPaquete = Nothing
             Dim debeLimpiarTokenLocal As Boolean = False
 
+            ReiniciarIndicadorCarga("Validando huella...")
+
             Await EjecutarOrquestador(
                 Async Function(Token)
                     Dim idDispositivo As String = Await _storage.ObtenerGenerarIdDispositivoAsync()
                     Dim nombreDispositivo As String = _storage.ObtenerNombreDispositivo()
 
                     Dim datos As New DatosLoginHuella With {
-    .TokenHash = tokenHash,
-    .VersionApp = OpcionesApk.VersionActualApk,
-    .Plataforma = OpcionesApk.ObtenerPlataformaActual(_plataforma),
-    .IdDispositivo = idDispositivo,
-    .NombreDispositivo = nombreDispositivo
-}
+                        .TokenHash = tokenHash,
+                        .VersionApp = OpcionesApk.VersionActualApk,
+                        .Plataforma = OpcionesApk.ObtenerPlataformaActual(_plataforma),
+                        .IdDispositivo = idDispositivo,
+                        .NombreDispositivo = nombreDispositivo
+                    }
+
                     Dim resultado = Await _loginServicio.ServicioIniciarSesionHuellaAsync(datos, Token)
 
                     If Not resultado.Exitoso Then
@@ -358,13 +441,149 @@ Namespace Logica
 
             If paqueteExitoso Is Nothing OrElse paqueteExitoso.Usuario Is Nothing OrElse Not _sesion.IsAutenticado Then Return
 
+            Dim cajaOk As Boolean = Await ValidarORegistrarCajaSiCorrespondeAsync()
+            If Not cajaOk Then
+                Clave = String.Empty
+                Return
+            End If
+
+            Dim sincronizacionOk As Boolean = Await SincronizarBaseLocalSiCorrespondeAsync()
+            If Not sincronizacionOk Then
+                Clave = String.Empty
+                Return
+            End If
+
             Await _storage.GuardarAsync(OpcionesApk.ClaveStorageUltimoUsuario, paqueteExitoso.Usuario.LoginUsuario)
             Await NavegarDespuesDeLoginAsync()
         End Function
 
 #End Region
 
+#Region "Sincronización de Base Local"
+
+        Private Async Function SincronizarBaseLocalSiCorrespondeAsync() As Task(Of Boolean)
+            If Not _plataforma.IsWindows OrElse Not _sesion.RequiereBaseLocal Then
+                Return True
+            End If
+
+            Dim sincronizacionExitosa As Boolean = False
+            Dim errorSincronizacion As String = String.Empty
+
+            TextoEstadoCarga = "Preparando base de datos local..."
+            DetalleCarga = "Iniciando sincronización..."
+            PorcentajeCarga = 0.0
+            MostrarProgresoCarga = True
+
+            Try
+                Await EjecutarOrquestador(
+                    Async Function(Token)
+                        Dim resultadoSync = Await _sincronizacionLocal.SincronizarBaseLocalAsync(
+                            Sub(progreso)
+                                MainThread.BeginInvokeOnMainThread(Sub()
+                                                                       TextoEstadoCarga = progreso.MensajePrincipal
+                                                                       DetalleCarga = progreso.Detalle
+                                                                       PorcentajeCarga = progreso.PorcentajeGlobal
+                                                                   End Sub)
+                            End Sub,
+                            Token)
+
+                        If resultadoSync Is Nothing OrElse Not resultadoSync.Exitoso Then
+                            errorSincronizacion = If(String.IsNullOrWhiteSpace(resultadoSync?.MensajeError),
+                                                     "No se pudo sincronizar la base de datos local.",
+                                                     resultadoSync.MensajeError)
+                            Return
+                        End If
+
+                        sincronizacionExitosa = True
+                    End Function,
+                    Sub(Mensaje, Titulo) _dialogService.MostrarInformacionAsync(Mensaje, Titulo),
+                    Sub(Mensaje, Titulo) _dialogService.MostrarErrorAsync(Mensaje, Titulo))
+            Finally
+                ReiniciarIndicadorCarga()
+            End Try
+
+            If Not sincronizacionExitosa Then
+                _loginServicio.ServicioCerrarSesion()
+                MensajeEstado = If(String.IsNullOrWhiteSpace(errorSincronizacion),
+                                   "No se pudo sincronizar la base de datos local. Intente nuevamente.",
+                                   errorSincronizacion)
+                Return False
+            End If
+
+            Return True
+        End Function
+
+        Private Sub ReiniciarIndicadorCarga(Optional TextoPrincipal As String = "Validando acceso...")
+            TextoEstadoCarga = TextoPrincipal
+            DetalleCarga = String.Empty
+            PorcentajeCarga = 0.0
+            MostrarProgresoCarga = False
+        End Sub
+
+#End Region
+
 #Region "Helpers de Huella y Navegación"
+        Private Async Function ValidarORegistrarCajaSiCorrespondeAsync() As Task(Of Boolean)
+            If Not _plataforma.IsWindows OrElse Not _sesion.RequiereAperturaCaja Then
+                Return True
+            End If
+
+            Dim permitido As Boolean = False
+            Dim mensajeErrorCaja As String = String.Empty
+
+            ReiniciarIndicadorCarga("Verificando apertura de caja en este equipo...")
+
+            Try
+                Await EjecutarOrquestador(
+            Async Function(Token)
+                Dim idDispositivo As String = Await _storage.ObtenerGenerarIdDispositivoAsync()
+                Dim nombreEquipo As String = _storage.ObtenerNombreDispositivo()
+
+                Dim datosCaja As New DatosAperturaCaja With {
+                    .IdDispositivo = idDispositivo,
+                    .NombreEquipo = nombreEquipo,
+                    .CodigoUsuario = _sesion.CodigoUsuario,
+                    .LoginUsuario = _sesion.LoginUsuario,
+                    .NombreUsuario = _sesion.NombreCompleto,
+                    .Localidad = _sesion.Localidad,
+                    .MontoInicial = 0D,
+                    .Observacion = "Apertura automática al iniciar sesión"
+                }
+
+                Dim res = Await _aperturaCaja.ServicioValidarORegistrarCajaAsync(datosCaja, Token)
+
+                If res Is Nothing OrElse Not res.Exitoso OrElse res.Datos Is Nothing Then
+                    mensajeErrorCaja = If(String.IsNullOrWhiteSpace(res?.MensajeError),
+                                          "No se pudo validar ni registrar la apertura de caja en este equipo.",
+                                          res.MensajeError)
+                    Return
+                End If
+
+                Select Case res.Datos.Estado
+                    Case EstadoValidacionCaja.PermitirCajaPropia, EstadoValidacionCaja.PermitirCajaNuevaRegistrada
+                        permitido = True
+                    Case EstadoValidacionCaja.BloqueadaPorOtroUsuario
+                        mensajeErrorCaja = res.Datos.Mensaje
+                    Case Else
+                        mensajeErrorCaja = "Estado de apertura de caja no reconocido."
+                End Select
+            End Function,
+            Sub(Mensaje, Titulo) _dialogService.MostrarInformacionAsync(Mensaje, Titulo),
+            Sub(Mensaje, Titulo) _dialogService.MostrarErrorAsync(Mensaje, Titulo))
+            Finally
+                ReiniciarIndicadorCarga()
+            End Try
+
+            If Not permitido Then
+                _loginServicio.ServicioCerrarSesion()
+                MensajeEstado = If(String.IsNullOrWhiteSpace(mensajeErrorCaja),
+                           "No se permitió el acceso por restricción de caja en este equipo.",
+                           mensajeErrorCaja)
+                Return False
+            End If
+
+            Return True
+        End Function
 
         Private Function DebeRevocarTokenLocal(mensajeError As String) As Boolean
             If String.IsNullOrWhiteSpace(mensajeError) Then Return False
@@ -402,6 +621,8 @@ Namespace Logica
             Dim idDispositivo As String = Await _storage.ObtenerGenerarIdDispositivoAsync()
             Dim nombreDispositivo As String = _storage.ObtenerNombreDispositivo()
             Dim registradoEnSql As Boolean = False
+
+            ReiniciarIndicadorCarga("Activando acceso por huella...")
 
             Await EjecutarOrquestador(
                 Async Function(Token)

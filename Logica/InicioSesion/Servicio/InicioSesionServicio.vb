@@ -15,15 +15,18 @@ Namespace Logica
         Private ReadOnly _consultaSql As IInicioSesionConsultaSql
         Private ReadOnly _sesionUsuario As ISesionUsuario
         Private ReadOnly _messenger As IMessenger
+        Private ReadOnly _sesionCaja As ISesionCaja
 
         Public Sub New(FabricaConexion As IFabricaConexion,
                        ConsultaSql As IInicioSesionConsultaSql,
                        SesionUsuario As ISesionUsuario,
-                       Messenger As IMessenger)
+                       Messenger As IMessenger,
+                       SesionCaja As ISesionCaja)
             MyBase.New(FabricaConexion)
             _consultaSql = ConsultaSql
             _sesionUsuario = SesionUsuario
             _messenger = Messenger
+            _sesionCaja = SesionCaja
         End Sub
 
         Public Async Function ServicioIniciarSesionClaveAsync(Datos As DatosLoginClave, Cts As CancellationToken) As Task(Of ResultadoSql(Of ResultadoLoginPaquete)) Implements IInicioSesionServicio.ServicioIniciarSesionClaveAsync
@@ -194,6 +197,7 @@ Namespace Logica
 
         Public Sub ServicioCerrarSesion() Implements IInicioSesionServicio.ServicioCerrarSesion
             _sesionUsuario.CerrarSesion()
+            _sesionCaja.LimpiarCajaActiva()
 
             _messenger.Enviar(New InicioSesionMensajeriaSesionActualizada With {
                 .IsAutenticado = False,
@@ -271,7 +275,9 @@ Namespace Logica
                 usuarioDb.RutaInicialApp,
                 Paquete.RolUsuario,
                 Paquete.Opciones,
-                Paquete.Depositos)
+                Paquete.Depositos,
+                usuarioDb.RequiereBaseLocal,
+usuarioDb.RequiereAperturaCaja)
 
             Dim etiquetaRol As String = If(_sesionUsuario.IsSuperUsuario AndAlso String.IsNullOrWhiteSpace(_sesionUsuario.NombreRol),
                                            "Super Usuario",

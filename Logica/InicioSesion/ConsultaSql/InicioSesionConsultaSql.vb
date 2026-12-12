@@ -17,6 +17,8 @@ Namespace Logica
             DECLARE @RutaInicialApp VARCHAR(100) = '';
             DECLARE @PlataformaNorm VARCHAR(15) = UPPER(LTRIM(RTRIM(ISNULL(@Plataforma, 'TODAS'))));
             DECLARE @TieneOpcionesEnOtraPlataforma BIT = 0;
+            DECLARE @RequiereBaseLocal BIT = 0;
+            DECLARE @RequiereAperturaCaja BIT = 0;
 
             IF @PlataformaNorm = ''
             BEGIN
@@ -28,7 +30,9 @@ Namespace Logica
                 Clave VARCHAR(30) NOT NULL,
                 NombreRol VARCHAR(80) NOT NULL,
                 NivelJerarquia INT NOT NULL,
-                EsPrincipal BIT NOT NULL
+                EsPrincipal BIT NOT NULL,
+                RequiereBaseLocal BIT NOT NULL,
+                RequiereAperturaCaja BIT NOT NULL
             );
 
             DECLARE @OpcionesFinales TABLE (
@@ -58,6 +62,8 @@ Namespace Logica
                         R.Nombre AS NombreRol,
                         R.NivelJerarquia,
                         CAST(1 AS BIT) AS EsPrincipal,
+                        ISNULL(R.RequiereBaseLocal, 0) AS RequiereBaseLocal,
+                        ISNULL(R.RequiereAperturaCaja, 0) AS RequiereAperturaCaja,
                         CAST(',' + CAST(R.IdRol AS VARCHAR(20)) + ',' AS VARCHAR(MAX)) AS RutaVisitada
                     FROM [VENTAS].[dbo].[SEG_ROLES_APK] AS R WITH (NOLOCK)
                     WHERE R.IdRol = @IdRolUsuario
@@ -71,6 +77,8 @@ Namespace Logica
                         RH.Nombre AS NombreRol,
                         RH.NivelJerarquia,
                         CAST(0 AS BIT) AS EsPrincipal,
+                        ISNULL(RH.RequiereBaseLocal, 0) AS RequiereBaseLocal,
+                        ISNULL(RH.RequiereAperturaCaja, 0) AS RequiereAperturaCaja,
                         JR.RutaVisitada + CAST(RH.IdRol AS VARCHAR(20)) + ','
                     FROM JerarquiaRoles AS JR
                     INNER JOIN [VENTAS].[dbo].[SEG_ROL_COMPOSICION_APK] AS RC WITH (NOLOCK)
@@ -80,16 +88,23 @@ Namespace Logica
                     WHERE RH.IsActivo = 1
                       AND CHARINDEX(',' + CAST(RH.IdRol AS VARCHAR(20)) + ',', JR.RutaVisitada) = 0
                 )
-                INSERT INTO @RolesEfectivos (IdRol, Clave, NombreRol, NivelJerarquia, EsPrincipal)
+                INSERT INTO @RolesEfectivos (IdRol, Clave, NombreRol, NivelJerarquia, EsPrincipal, RequiereBaseLocal, RequiereAperturaCaja)
                 SELECT
                     IdRol,
                     Clave,
                     NombreRol,
                     NivelJerarquia,
-                    CAST(MAX(CAST(EsPrincipal AS INT)) AS BIT)
+                    CAST(MAX(CAST(EsPrincipal AS INT)) AS BIT),
+                    CAST(MAX(CAST(RequiereBaseLocal AS INT)) AS BIT),
+                    CAST(MAX(CAST(RequiereAperturaCaja AS INT)) AS BIT)
                 FROM JerarquiaRoles
                 GROUP BY IdRol, Clave, NombreRol, NivelJerarquia
                 OPTION (MAXRECURSION 20);
+
+                SELECT
+                    @RequiereBaseLocal = CAST(ISNULL(MAX(CAST(RequiereBaseLocal AS INT)), 0) AS BIT),
+                    @RequiereAperturaCaja = CAST(ISNULL(MAX(CAST(RequiereAperturaCaja AS INT)), 0) AS BIT)
+                FROM @RolesEfectivos;
             END;
 
             ;WITH OpcionesGlobales AS (
@@ -257,7 +272,9 @@ Namespace Logica
                 CASE WHEN R.IsActivo = 1 THEN R.NivelJerarquia ELSE 0 END             AS NivelJerarquiaRol,
                 @ClaveOpcionInicial                                                   AS ClaveOpcionInicial,
                 @RutaInicialApp                                                       AS RutaInicialApp,
-                @TieneOpcionesEnOtraPlataforma                                        AS TieneOpcionesEnOtraPlataforma
+                @TieneOpcionesEnOtraPlataforma                                        AS TieneOpcionesEnOtraPlataforma,
+                @RequiereBaseLocal                                                    AS RequiereBaseLocal,
+                @RequiereAperturaCaja                                                 AS RequiereAperturaCaja
             FROM [VAD10].[dbo].[MA_USUARIOS] AS U WITH (NOLOCK)
             LEFT JOIN [VENTAS].[dbo].[SEG_USUARIO_APK] AS PA WITH (NOLOCK)
                 ON PA.CodigoUsuario COLLATE DATABASE_DEFAULT = @CodUsuario COLLATE DATABASE_DEFAULT

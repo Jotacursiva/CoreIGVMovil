@@ -71,6 +71,9 @@ Namespace InicioSesionModels
         Public Property ClaveOpcionInicial As String = String.Empty
         Public Property RutaInicialApp As String = String.Empty
         Public Property TieneOpcionesEnOtraPlataforma As Boolean
+        Public Property RequiereBaseLocal As Boolean
+        Public Property RequiereAperturaCaja As Boolean
+
     End Class
 
     Public Class ResultadoLoginPaquete

@@ -6,11 +6,14 @@ Imports CoreIGVMovil.InicioSesionModels
 
 Namespace Core
 
-    Public Enum MetodoSesion
-        CLAVE
-        HUELLA
 
-    End Enum
+    Public NotInheritable Class MetodoSesion
+        Private Sub New()
+        End Sub
+        Public Const CLAVE As String = "CLAVE"
+        Public Const HUELLA As String = "HUELLA"
+    End Class
+
 
     Public Class SesionUsuario
         Implements ISesionUsuario
@@ -34,6 +37,21 @@ Namespace Core
         Private _clavesActivas As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Private _depositoActivos As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Private _opcionesMenu As New List(Of OpcionMenu)
+        Private _requiereBaseLocal As Boolean = False
+        Private _requiereAperturaCaja As Boolean = False
+
+        Public ReadOnly Property RequiereAperturaCaja As Boolean Implements ISesionUsuario.RequiereAperturaCaja
+            Get
+                Return _requiereAperturaCaja
+            End Get
+        End Property
+
+        Public ReadOnly Property RequiereBaseLocal As Boolean Implements ISesionUsuario.RequiereBaseLocal
+            Get
+                Return _requiereBaseLocal
+            End Get
+        End Property
+
 
         Public ReadOnly Property IsAutenticado As Boolean Implements ISesionUsuario.IsAutenticado
             Get
@@ -153,7 +171,9 @@ Namespace Core
                                  RutaInicialApp As String,
                                  RolesUsuario As IEnumerable(Of RolUsuario),
                                  Opciones As IEnumerable(Of OpcionMenu),
-                                 Depositos As IEnumerable(Of String)) Implements ISesionUsuario.IniciarSesion
+                                 Depositos As IEnumerable(Of String),
+                                 RequiereBaseLocal As Boolean,
+                                 RequiereAperturaCaja As Boolean) Implements ISesionUsuario.IniciarSesion
 
             _codigoUsuario = If(CodigoUsuario, String.Empty).Trim()
             _loginUsuario = If(LoginUsuario, String.Empty).Trim()
@@ -169,6 +189,8 @@ Namespace Core
             _nivelJerarquiaRol = NivelJerarquiaRol
             _claveOpcionInicial = If(ClaveOpcionInicial, String.Empty).Trim()
             _rutaInicialApp = If(RutaInicialApp, String.Empty).Trim()
+            _requiereAperturaCaja = RequiereAperturaCaja
+            _requiereBaseLocal = RequiereBaseLocal
 
             _rolesUsuario.Clear()
             _clavesRolesActivos.Clear()

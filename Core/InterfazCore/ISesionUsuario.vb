@@ -34,6 +34,9 @@ Namespace Core
         ReadOnly Property RutaInicialApp As String
         ReadOnly Property RolesUsuario As IReadOnlyList(Of RolUsuario)
         ReadOnly Property OpcionesMenu As IReadOnlyList(Of OpcionMenu)
+        ReadOnly Property RequiereBaseLocal As Boolean
+
+        ReadOnly Property RequiereAperturaCaja As Boolean
 
         Function TieneOpcion(Clave As String) As Boolean
         Function TieneAlgunaOpcion(ParamArray Claves As String()) As Boolean
@@ -58,7 +61,10 @@ Namespace Core
                           RutaInicialApp As String,
                           RolesUsuario As IEnumerable(Of RolUsuario),
                           Opciones As IEnumerable(Of OpcionMenu),
-                          Depositos As IEnumerable(Of String))
+                          Depositos As IEnumerable(Of String),
+                          RequiereBaseLocal As Boolean,
+                          RequiereAperturaCaja As Boolean)
+
 
         Sub CerrarSesion()
     End Interface
