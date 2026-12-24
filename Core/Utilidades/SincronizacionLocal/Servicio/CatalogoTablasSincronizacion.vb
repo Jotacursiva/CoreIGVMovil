@@ -38,6 +38,21 @@ Namespace Logica
                     .TimeoutSegundos = 300,
                     .Orden = 20,
                     .Activa = True
+                },
+                 New DefinicionTablaSincronizacion With {
+                    .Clave = "MA_CODIGOS",
+                    .NombreAmigable = "Códigos alternos",
+                    .TipoBaseOrigen = TipoBaseDatos.Principal,
+                    .TipoBaseDestino = TipoBaseDatos.Local,
+                    .TablaOrigen = "[VAD10].[dbo].[MA_CODIGOS]",
+                    .TablaDestino = "[dbo].[MA_CODIGOS]",
+                    .FiltroWhere = String.Empty,
+                    .MantenerIdentity = True,
+                    .UsarTruncate = True,
+                    .TamanoLote = 5000,
+                    .TimeoutSegundos = 300,
+                    .Orden = 20,
+                    .Activa = True
                 }
             }
 

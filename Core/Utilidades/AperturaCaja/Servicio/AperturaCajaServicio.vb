@@ -1,5 +1,6 @@
 ﻿Imports System.Threading
 Imports CoreIGVMovil.AperturaCajaModels
+Imports CoreIGVMovil.CorrelativoModels
 
 Namespace Core
 
@@ -8,13 +9,16 @@ Namespace Core
         Implements IAperturaCajaServicio
 
         Private ReadOnly _consultaSql As IAperturaCajaConsultaSql
+        Private ReadOnly _correlativoSql As ICorrelativoConsultaSql
         Private ReadOnly _sesionCaja As ISesionCaja
 
         Public Sub New(FabricaConexion As IFabricaConexion,
                        ConsultaSql As IAperturaCajaConsultaSql,
+                       CorrelativoSql As ICorrelativoConsultaSql,
                        SesionCaja As ISesionCaja)
             MyBase.New(FabricaConexion)
             _consultaSql = ConsultaSql
+            _correlativoSql = CorrelativoSql
             _sesionCaja = SesionCaja
         End Sub
 
@@ -34,6 +38,7 @@ Namespace Core
 
             Dim idDispositivoLimpio As String = Datos.IdDispositivo.Trim()
             Dim codigoUsuarioLimpio As String = Datos.CodigoUsuario.Trim()
+            Dim localidadLimpia As String = If(Datos.Localidad, String.Empty).Trim()
 
             Return Await ComenzarProcesoTransaccion(
                 TipoBaseDatos.Principal,
@@ -54,12 +59,16 @@ Namespace Core
                     Dim cajaAbierta = resCaja.Datos
 
                     If cajaAbierta IsNot Nothing AndAlso cajaAbierta.IdApertura > 0 Then
+                        Dim etiquetaCaja As String = If(String.IsNullOrWhiteSpace(cajaAbierta.CodigoCajaFormateado),
+                                                        $"#{cajaAbierta.IdApertura}",
+                                                        cajaAbierta.CodigoCajaFormateado)
+
                         If String.Equals(cajaAbierta.CodigoUsuario.Trim(), codigoUsuarioLimpio, StringComparison.OrdinalIgnoreCase) Then
                             _sesionCaja.EstablecerCajaActiva(cajaAbierta)
                             Return ResultadoSql(Of ResultadoValidacionCaja).Exito(New ResultadoValidacionCaja With {
                                 .Estado = EstadoValidacionCaja.PermitirCajaPropia,
                                 .CajaActiva = cajaAbierta,
-                                .Mensaje = $"Caja #{cajaAbierta.IdApertura} retomada correctamente."
+                                .Mensaje = $"Caja {etiquetaCaja} retomada correctamente."
                             })
                         End If
 
@@ -67,7 +76,7 @@ Namespace Core
                         Dim titular As String = If(String.IsNullOrWhiteSpace(cajaAbierta.NombreUsuario),
                                                    cajaAbierta.LoginUsuario,
                                                    $"{cajaAbierta.NombreUsuario} ({cajaAbierta.LoginUsuario})")
-                        Dim mensajeBloqueo As String = $"No puedes ingresar en este equipo porque existe una caja abierta (#{cajaAbierta.IdApertura}) por {titular} desde el {cajaAbierta.FechaApertura:dd/MM/yyyy HH:mm}. Debe cerrarse primero."
+                        Dim mensajeBloqueo As String = $"No puedes ingresar en este equipo porque existe una caja abierta ({etiquetaCaja}) por {titular} desde el {cajaAbierta.FechaApertura:dd/MM/yyyy HH:mm}. Debe cerrarse primero."
 
                         Return ResultadoSql(Of ResultadoValidacionCaja).Exito(New ResultadoValidacionCaja With {
                             .Estado = EstadoValidacionCaja.BloqueadaPorOtroUsuario,
@@ -76,13 +85,36 @@ Namespace Core
                         })
                     End If
 
+                    Dim solicitudCorrelativo As New SolicitudCorrelativo With {
+                        .ClaveTipo = TiposCorrelativo.AperturaCaja,
+                        .CodigoUsuario = codigoUsuarioLimpio,
+                        .Localidad = localidadLimpia,
+                        .IdDispositivo = idDispositivoLimpio
+                    }
+
+                    Dim resCorrelativo = Await _correlativoSql.ConsultaObtenerSiguienteCorrelativoAsync(
+                        Conexion,
+                        Transaccion,
+                        solicitudCorrelativo,
+                        Cts).ConfigureAwait(False)
+
+                    If resCorrelativo Is Nothing OrElse Not resCorrelativo.Exitoso OrElse resCorrelativo.Datos Is Nothing Then
+                        _sesionCaja.LimpiarCajaActiva()
+                        Return ResultadoSql(Of ResultadoValidacionCaja).Fallo(
+                            If(String.IsNullOrWhiteSpace(resCorrelativo?.MensajeError),
+                               "No se pudo generar el correlativo de caja para el vendedor.",
+                               resCorrelativo.MensajeError))
+                    End If
+
                     Dim datosRegistro As New DatosAperturaCaja With {
+                        .NumeroCajaVendedor = resCorrelativo.Datos.Numero,
+                        .CodigoCajaFormateado = resCorrelativo.Datos.NumeroFormateado,
                         .IdDispositivo = idDispositivoLimpio,
                         .NombreEquipo = If(String.IsNullOrWhiteSpace(Datos.NombreEquipo), Environment.MachineName, Datos.NombreEquipo.Trim()),
                         .CodigoUsuario = codigoUsuarioLimpio,
                         .LoginUsuario = If(String.IsNullOrWhiteSpace(Datos.LoginUsuario), codigoUsuarioLimpio, Datos.LoginUsuario.Trim()),
                         .NombreUsuario = If(String.IsNullOrWhiteSpace(Datos.NombreUsuario), Datos.LoginUsuario, Datos.NombreUsuario.Trim()),
-                        .Localidad = If(Datos.Localidad, String.Empty).Trim(),
+                        .Localidad = localidadLimpia,
                         .MontoInicial = Datos.MontoInicial,
                         .Observacion = If(Datos.Observacion, String.Empty).Trim()
                     }
@@ -105,7 +137,7 @@ Namespace Core
                     Return ResultadoSql(Of ResultadoValidacionCaja).Exito(New ResultadoValidacionCaja With {
                         .Estado = EstadoValidacionCaja.PermitirCajaNuevaRegistrada,
                         .CajaActiva = resNueva.Datos,
-                        .Mensaje = $"Apertura de caja #{resNueva.Datos.IdApertura} registrada correctamente."
+                        .Mensaje = $"Apertura de caja {resNueva.Datos.CodigoCajaFormateado} registrada correctamente."
                     })
                 End Function,
                 Cts).ConfigureAwait(False)
@@ -163,5 +195,3 @@ Namespace Core
     End Class
 
 End Namespace
-
-

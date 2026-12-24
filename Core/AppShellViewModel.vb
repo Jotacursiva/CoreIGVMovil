@@ -82,6 +82,16 @@ Namespace Logica
             Set(value As Boolean)
                 SetProperty(_flyoutAbierto, value, NameOf(FlyoutAbierto))
             End Set
+
+        End Property
+        Private _mostrarVenta As Boolean = False
+        Public Property MostrarVenta As Boolean
+            Get
+                Return _mostrarVenta
+            End Get
+            Set(value As Boolean)
+                SetProperty(_mostrarVenta, value, NameOf(MostrarVenta))
+            End Set
         End Property
 
         Public ReadOnly Property ComandoCerrarSesion As RelayCommand
@@ -132,6 +142,7 @@ Namespace Logica
 
             MostrarConsultorProductos = _sesionUsuario.TieneOpcion(OpcionesApk.PantallaConsultorProductos)
             MostrarInventario = _plataforma.IsAndroid AndAlso _sesionUsuario.TieneOpcion(OpcionesApk.PantallaInventario)
+            MostrarVenta = _plataforma.IsWindows AndAlso _sesionUsuario.TieneOpcion(OpcionesApk.PantallaVenta)
             ComportamientoFlyout = FlyoutBehavior.Flyout
         End Sub
 
@@ -139,7 +150,7 @@ Namespace Logica
             NombreUsuario = "Sin sesión"
             NombreRol = String.Empty
             Localidad = String.Empty
-
+            MostrarVenta = False
             MostrarConsultorProductos = False
             MostrarInventario = False
             FlyoutAbierto = False

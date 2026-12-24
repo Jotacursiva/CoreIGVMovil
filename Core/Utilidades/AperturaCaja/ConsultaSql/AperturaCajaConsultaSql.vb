@@ -21,6 +21,8 @@ Namespace Core
 
                                                                Dim consulta As String = $"SELECT TOP 1
                                                                    IdApertura,
+                                                                   NumeroCajaVendedor,
+                                                                   RTRIM(ISNULL(CodigoCajaFormateado, '')) AS CodigoCajaFormateado,
                                                                    RTRIM(IdDispositivo) AS IdDispositivo,
                                                                    RTRIM(NombreEquipo) AS NombreEquipo,
                                                                    RTRIM(CodigoUsuario) AS CodigoUsuario,
@@ -57,6 +59,8 @@ Namespace Core
                                                            Cts As CancellationToken) As Task(Of ResultadoSql(Of CajaAbiertaDb)) Implements IAperturaCajaConsultaSql.ConsultaRegistrarAperturaCajaAsync
             Return EjecutarConsultaAsync(Of CajaAbiertaDb)(Async Function()
                                                                Dim consulta As String = "INSERT INTO [VENTAS].[dbo].[CAJ_APERTURA_CAJA] (
+                                                                   NumeroCajaVendedor,
+                                                                   CodigoCajaFormateado,
                                                                    IdDispositivo,
                                                                    NombreEquipo,
                                                                    CodigoUsuario,
@@ -70,6 +74,8 @@ Namespace Core
                                                                )
                                                                OUTPUT
                                                                    INSERTED.IdApertura,
+                                                                   INSERTED.NumeroCajaVendedor,
+                                                                   RTRIM(ISNULL(INSERTED.CodigoCajaFormateado, '')) AS CodigoCajaFormateado,
                                                                    RTRIM(INSERTED.IdDispositivo) AS IdDispositivo,
                                                                    RTRIM(INSERTED.NombreEquipo) AS NombreEquipo,
                                                                    RTRIM(INSERTED.CodigoUsuario) AS CodigoUsuario,
@@ -81,6 +87,8 @@ Namespace Core
                                                                    RTRIM(ISNULL(INSERTED.Observacion, '')) AS Observacion,
                                                                    INSERTED.FechaApertura
                                                                VALUES (
+                                                                   @NumeroCajaVendedor,
+                                                                   @CodigoCajaFormateado,
                                                                    @IdDispositivo,
                                                                    @NombreEquipo,
                                                                    @CodigoUsuario,
@@ -101,6 +109,8 @@ Namespace Core
                                                                                                    CObj(Datos.Observacion.Trim()))
 
                                                                Dim parametros As New DynamicParameters()
+                                                               parametros.Add("@NumeroCajaVendedor", Datos.NumeroCajaVendedor, DbType.Int64)
+                                                               parametros.Add("@CodigoCajaFormateado", Datos.CodigoCajaFormateado.Trim(), DbType.AnsiString, size:=50)
                                                                parametros.Add("@IdDispositivo", Datos.IdDispositivo.Trim(), DbType.AnsiString, size:=100)
                                                                parametros.Add("@NombreEquipo", Datos.NombreEquipo.Trim(), DbType.AnsiString, size:=120)
                                                                parametros.Add("@CodigoUsuario", Datos.CodigoUsuario.Trim(), DbType.AnsiString, size:=30)

@@ -22,6 +22,9 @@
         Public Const ClaveStorageNombreHuella As String = "IGV_SEG_BIOMETRIC_NAME"
         Public Const ClaveStorageUltimoUsuario As String = "IGV_SEG_LAST_USER"
         Public Const ClaveStorageUsuarioHuella As String = "IGV_SEG_BIOMETRIC_USER"
+        Public Const PantallaVenta As String = "pantalla.venta"
+        Public Const AccionVentaCobrar As String = "accion.venta.cobrar"
+        Public Const AccionVentaEditarPrecio As String = "accion.venta.editar_precio"
 
         Public Shared Function ObtenerPlataformaActual(Plataforma As IContextoPlataforma) As String
             If Plataforma Is Nothing Then

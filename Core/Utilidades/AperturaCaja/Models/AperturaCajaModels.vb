@@ -9,6 +9,8 @@
 
     Public Class CajaAbiertaDb
         Public Property IdApertura As Long
+        Public Property NumeroCajaVendedor As Long
+        Public Property CodigoCajaFormateado As String = String.Empty
         Public Property IdDispositivo As String = String.Empty
         Public Property NombreEquipo As String = String.Empty
         Public Property CodigoUsuario As String = String.Empty
@@ -22,6 +24,8 @@
     End Class
 
     Public Class DatosAperturaCaja
+        Public Property NumeroCajaVendedor As Long
+        Public Property CodigoCajaFormateado As String = String.Empty
         Public Property IdDispositivo As String = String.Empty
         Public Property NombreEquipo As String = String.Empty
         Public Property CodigoUsuario As String = String.Empty
